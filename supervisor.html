@@ -108,10 +108,18 @@
   .group .gn { font-size: 12px; border-radius: 999px; padding: 1px 8px; background: var(--line); color: var(--text); }
   .group.overdue { color: var(--urgent-text); }
   .group.stale { color: var(--stale-text); }
-  .card.overdue { border-left: 4px solid var(--urgent-text); }
-  .card.stale { border-left: 4px solid var(--stale-text); }
-  :root { --stale-text: #9a6700; }
-  @media (prefers-color-scheme: dark) { :root { --stale-text: #e3b341; } }
+  /* Colour code for delayed open requests: red = overdue (7+ days, not resolved),
+     amber = not started (Received for 3+ days). */
+  :root { --stale-text: #9a6700; --overdue-line: #c62828; --overdue-tint: #fdecea; --overdue-badge-text: #fff;
+          --stale-line: #d29922; --stale-tint: #fff6dc; --stale-badge-text: #3d2c00; }
+  @media (prefers-color-scheme: dark) { :root { --stale-text: #e3b341; --overdue-line: #f85149; --overdue-tint: #3a1d1b;
+          --overdue-badge-text: #fff; --stale-line: #e3b341; --stale-tint: #33290f; --stale-badge-text: #1c1500; } }
+  .card.overdue { background: var(--overdue-tint); border-color: var(--overdue-line); border-left: 6px solid var(--overdue-line); }
+  .card.stale { background: var(--stale-tint); border-color: var(--stale-line); border-left: 6px solid var(--stale-line); }
+  .card.overdue .days { color: var(--overdue-line); font-weight: 700; }
+  .card.stale .days { color: var(--stale-text); font-weight: 700; }
+  .pill.flag-overdue { background: var(--overdue-line); color: var(--overdue-badge-text); }
+  .pill.flag-stale { background: var(--stale-line); color: var(--stale-badge-text); }
   .credit { max-width: 720px; margin: 0 auto; padding: 0 16px 20px; text-align: right;
             font-size: 12px; color: var(--muted); }
 </style>
@@ -210,6 +218,8 @@
       '<div class="top"><span class="id">' + esc(r.id) + '</span>' +
       '<span class="pill ' + statusClass(r.status) + '">' + esc(r.status) + '</span>' +
       (r.urgency === 'Urgent' ? '<span class="pill urgent">Urgent</span>' : '') +
+      (ageGroup(r) === 'overdue' ? '<span class="pill flag-overdue">Overdue</span>' :
+       ageGroup(r) === 'stale' ? '<span class="pill flag-stale">Not started</span>' : '') +
       '<span class="days">' + esc(days) + '</span></div>' +
       '<div class="cat">' + esc(r.category || 'No category') + '</div>' +
       '<div class="desc">' + esc(r.description) + '</div>' +
