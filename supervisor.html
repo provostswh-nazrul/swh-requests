@@ -279,6 +279,9 @@
   }
 
   function loaded(data) {
+    // Day rules come from Script Properties (SWH_OVERDUE_DAYS, SWH_NOT_STARTED_DAYS).
+    if (data.overdueDays > 0) OVERDUE_DAYS = data.overdueDays;
+    if (data.notStartedDays > 0) STALE_RECEIVED_DAYS = data.notStartedDays;
     all = data.requests || [];
     var open = all.filter(function(r) { return r.status !== 'Resolved'; });
     var urgent = open.filter(function(r) { return r.urgency === 'Urgent'; }).length;
