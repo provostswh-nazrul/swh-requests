@@ -1,7 +1,7 @@
 {
   "id": "./",
-  "name": "Suhrawardy Hall Requests",
-  "short_name": "SWH Requests",
+  "name": "SWH Requisition System",
+  "short_name": "SWH Requisition",
   "description": "Submit and track Suhrawardy Hall requests and complaints.",
   "start_url": "./",
   "scope": "./",
