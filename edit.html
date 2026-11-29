@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#1d2330">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<title>Home Page Editor</title>
+<!-- Edits the Suhrawardy Hall home page (swh.dsw.buet.ac.bd/). Needs the editor key
+     (Apps Script > Script Properties > SWH_HOME_EDIT_KEY). This file holds no page content;
+     the content is loaded from and saved to Apps Script (hidden tab "Home Page"). -->
+<script src="config.js"></script>
+<script src="api.js"></script>
+<style>
+  /* Same colours and base layout as index.html, so the page looks as visitors see it. */
+  :root {
+    --bg: #f4f6f8; --card: #ffffff; --text: #1d2330; --muted: #5d6776; --line: #dfe3e8;
+    --brand: #137f78; --brand-dark: #0e5f5a; --brand-text: #ffffff; --soft: #e3f2f0; --fill: #a05a00;
+    --tool: #1d2330; --tool-text: #ffffff; --tool-btn: #2c3440; --ok: #1e6b34; --warn: #a05a00; --err: #a3261c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --card: #1c222b; --text: #e8ecf1; --muted: #9aa5b4; --line: #2c3440;
+      --brand: #1a9d94; --brand-dark: #137f78; --soft: #1b3533; --fill: #f0b35a;
+      --tool: #0b0e12; --tool-btn: #222a35; --ok: #9fd9ae; --warn: #f0b35a; --err: #ffb4ab;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.55 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  a { color: var(--brand); }
+  .wrap { max-width: 960px; margin: 0 auto; padding: 0 16px; }
+  .btn { display: inline-block; padding: 12px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 16px; }
+  [hidden] { display: none !important; }
+
+  /* Sign in */
+  .signin { max-width: 420px; margin: 12vh auto; background: var(--card); border: 1px solid var(--line);
+            border-radius: 16px; padding: 24px; }
+  .signin h1 { font-size: 21px; margin: 0 0 6px; }
+  .signin p { color: var(--muted); font-size: 14px; margin: 0 0 14px; }
+  .signin input { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px;
+                  background: var(--bg); color: var(--text); font: inherit; }
+  .signin button { margin-top: 12px; width: 100%; padding: 12px; border: 0; border-radius: 10px;
+                   background: var(--brand); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .msg { font-size: 14px; margin-top: 10px; }
+  .msg.err { color: var(--err); }
+
+  /* Toolbar */
+  .tools { position: sticky; top: 0; z-index: 10; background: var(--tool); color: var(--tool-text);
+           padding: 8px 10px calc(8px); padding-top: max(8px, env(safe-area-inset-top));
+           box-shadow: 0 2px 8px rgba(0,0,0,.25); }
+  .tools .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .tools button { background: var(--tool-btn); color: var(--tool-text); border: 0; border-radius: 8px;
+                  padding: 7px 10px; font-family: inherit; font-size: 14px; font-weight: 600; line-height: 1.2;
+                  cursor: pointer; min-width: 36px; }
+  .tools button:hover { filter: brightness(1.3); }
+  .tools button.save { background: var(--brand); padding: 7px 16px; }
+  .tools button:disabled { opacity: .45; cursor: default; filter: none; }
+  .tools .sep { width: 1px; height: 22px; background: #4a5566; margin: 0 2px; }
+  .tools .status { font-size: 13px; opacity: .9; margin-left: auto; }
+  .tools .status.dirty { color: #ffd479; opacity: 1; }
+  .tools .status.ok { color: #9fe3b4; opacity: 1; }
+  .tools .status.err { color: #ffb4ab; opacity: 1; }
+  .help { background: #fff4d6; color: #5c4300; font-size: 13px; padding: 6px 12px; }
+  @media (prefers-color-scheme: dark) { .help { background: #3a2f12; color: #f5dc9a; } }
+
+  /* The editable page */
+  #page { outline: none; min-height: 60vh; }
+  #page:focus-within { box-shadow: none; }
+  #page a { cursor: text; }
+  #page .fill { outline: 1px dashed var(--fill); outline-offset: 1px; }
+</style>
+</head>
+<body>
+
+<div id="signin" class="signin" hidden>
+  <h1>Home Page Editor</h1>
+  <p>Suhrawardy Hall home page (swh.dsw.buet.ac.bd). Enter the editor key. It is remembered on this device.</p>
+  <input id="keyInput" type="password" autocomplete="current-password" placeholder="Editor key">
+  <button id="keyBtn" type="button">Open editor</button>
+  <div id="signinMsg" class="msg err"></div>
+</div>
+
+<div id="editor" hidden>
+  <div class="tools">
+    <div class="row">
+      <button class="save" id="saveBtn" type="button" title="Save (Ctrl+S). Visitors see it at once.">Save</button>
+      <span class="sep"></span>
+      <button type="button" data-cmd="bold" title="Bold (Ctrl+B)"><b>B</b></button>
+      <button type="button" data-cmd="italic" title="Italic (Ctrl+I)"><i>I</i></button>
+      <button type="button" data-block="h2" title="Section heading">H2</button>
+      <button type="button" data-block="h3" title="Box heading">H3</button>
+      <button type="button" data-block="p" title="Normal text">¶</button>
+      <button type="button" data-cmd="insertUnorderedList" title="Bullet list">• List</button>
+      <button type="button" id="linkBtn" title="Make the selected text a link">Link</button>
+      <button type="button" data-cmd="unlink" title="Remove link">Unlink</button>
+      <button type="button" id="doneBtn" title="Click inside orange [to fill in] text, then press this to make it normal text">Not orange</button>
+      <button type="button" id="noticeBtn" title="Add a new notice at the top of Notices">+ Notice</button>
+      <span class="sep"></span>
+      <button type="button" data-cmd="undo" title="Undo (Ctrl+Z)">↶</button>
+      <button type="button" data-cmd="redo" title="Redo (Ctrl+Y)">↷</button>
+      <span class="sep"></span>
+      <button type="button" id="restoreBtn" title="Go back to the version saved before the last Save">Undo last save</button>
+      <button type="button" id="viewBtn" title="Open the live home page in a new tab">View page</button>
+      <button type="button" id="signoutBtn" title="Forget the editor key on this device">Sign out</button>
+      <span class="status" id="status">Loading…</span>
+    </div>
+  </div>
+  <div class="help">Click any text on the page and type to change it. Click orange [to fill in] text once and type to replace it. Select text to make it bold, a heading or a link. Press <b>Save</b> when done; visitors who can see the home page get it at once.</div>
+  <div id="pageStyle"></div>
+  <div id="page" contenteditable="true" spellcheck="true"></div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var KEY = 'swhHomeEditKey';
+  var editKey = '';
+  try { editKey = localStorage.getItem(KEY) || ''; } catch (e) {}
+  var dirty = false, saving = false, savedHtml = '';
+
+  function status(text, cls) { var s = $('status'); s.textContent = text; s.className = 'status' + (cls ? ' ' + cls : ''); }
+  function setDirty(d) {
+    dirty = d;
+    $('saveBtn').disabled = !d || saving;
+    if (d) status('Unsaved changes', 'dirty');
+  }
+  function showSignin(msg) {
+    $('editor').hidden = true; $('signin').hidden = false;
+    $('signinMsg').textContent = msg || '';
+    $('keyInput').focus();
+  }
+  function fill(data) {
+    $('pageStyle').innerHTML = data.css || '';
+    $('page').innerHTML = data.content || '';
+    savedHtml = $('page').innerHTML;
+    $('signin').hidden = true; $('editor').hidden = false;
+    setDirty(false);
+    status(data.savedAt ? 'Saved ' + data.savedAt : 'Not edited yet (original page)', 'ok');
+    $('restoreBtn').disabled = !data.versions;
+    try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch (e) {}
+  }
+  function load() {
+    status('Loading…');
+    swhApi('homeEditLoad', { editKey: editKey }).then(fill, function (err) {
+      if (/key|set up/i.test(err.message)) { try { localStorage.removeItem(KEY); } catch (e) {} showSignin(err.message); }
+      else { $('signin').hidden = true; $('editor').hidden = false; status(err.message, 'err'); }
+    });
+  }
+
+  $('keyBtn').onclick = function () {
+    editKey = $('keyInput').value.trim();
+    if (!editKey) return;
+    try { localStorage.setItem(KEY, editKey); } catch (e) {}
+    $('signinMsg').textContent = '';
+    $('signin').hidden = true;
+    load();
+  };
+  $('keyInput').onkeydown = function (e) { if (e.key === 'Enter') $('keyBtn').onclick(); };
+
+  // Orange [to fill in] text: one click selects all of it, so typing replaces it;
+  // once you type in it, it becomes normal (not orange) text.
+  function unfill(f) {
+    f.classList.remove('fill');
+    if (!f.className) f.removeAttribute('class');
+    if (f.tagName === 'SPAN' && !f.attributes.length && f.parentNode) {   // plain span left: unwrap it
+      while (f.firstChild) f.parentNode.insertBefore(f.firstChild, f);
+      f.parentNode.removeChild(f);
+    }
+  }
+  function fillAtCaret() {
+    var sel = window.getSelection();
+    if (!sel.rangeCount || !inPage(sel.anchorNode)) return null;
+    var el = sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentNode;
+    var f = el.closest('.fill');
+    return f && $('page').contains(f) ? f : null;
+  }
+  var pickedFill = null;
+  $('page').addEventListener('click', function (e) {
+    if (e.target.closest('a')) e.preventDefault();             // links do not open while editing
+    var f = e.target.closest('.fill');
+    if (f && $('page').contains(f) && f !== pickedFill && window.getSelection().isCollapsed) {
+      pickedFill = f;
+      var r = document.createRange(); r.selectNodeContents(f);
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    } else if (!f) pickedFill = null;
+  });
+  // Typing marks the page as changed (and turns orange text normal).
+  $('page').addEventListener('input', function () {
+    var f = fillAtCaret();
+    if (f) { unfill(f); pickedFill = null; }
+    setDirty($('page').innerHTML !== savedHtml);
+  });
+
+  // Formatting buttons. mousedown + preventDefault keeps the text selection.
+  document.querySelectorAll('.tools button').forEach(function (b) {
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  });
+  document.querySelectorAll('[data-cmd]').forEach(function (b) {
+    b.onclick = function () { document.execCommand(b.dataset.cmd, false, null); afterEdit(); };
+  });
+  document.querySelectorAll('[data-block]').forEach(function (b) {
+    b.onclick = function () { document.execCommand('formatBlock', false, b.dataset.block); afterEdit(); };
+  });
+  function afterEdit() { setDirty($('page').innerHTML !== savedHtml); }
+  function inPage(node) { return node && $('page').contains(node.nodeType === 1 ? node : node.parentNode); }
+
+  $('linkBtn').onclick = function () {
+    var sel = window.getSelection();
+    if (!sel.rangeCount || sel.isCollapsed || !inPage(sel.anchorNode)) { alert('First select the text that should become a link.'); return; }
+    var range = sel.getRangeAt(0);
+    var url = prompt('Link address (https://…, or mailto:name@buet.ac.bd):', 'https://');
+    if (!url || url === 'https://') return;
+    if (!/^(https?:|mailto:|tel:|#|[\w.\-\/]+\.html)/i.test(url)) url = 'https://' + url;
+    sel.removeAllRanges(); sel.addRange(range);
+    document.execCommand('createLink', false, url);
+    afterEdit();
+  };
+
+  $('doneBtn').onclick = function () {
+    var f = fillAtCaret();
+    if (!f) { alert('Click inside orange [to fill in] text first.'); return; }
+    unfill(f); pickedFill = null;
+    afterEdit();
+  };
+
+  $('noticeBtn').onclick = function () {
+    var list = $('page').querySelector('ul.notices');
+    if (!list) { alert('The Notices list was not found on the page.'); return; }
+    var d = new Date();
+    var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    var iso = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    var li = document.createElement('li');
+    li.innerHTML = '<time datetime="' + iso + '">' + d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear() +
+      '</time><div><b>Notice title</b> Notice details.</div>';
+    list.insertBefore(li, list.firstChild);
+    li.scrollIntoView({ block: 'center' });
+    var r = document.createRange(); r.selectNodeContents(li.querySelector('b'));
+    var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
+    afterEdit();
+  };
+
+  function save() {
+    if (!dirty || saving) return;
+    saving = true; $('saveBtn').disabled = true; status('Saving…');
+    var html = $('page').innerHTML;
+    swhApi('homeEditSave', { editKey: editKey, content: html }).then(function (data) {
+      saving = false; fill(data);
+    }, function (err) {
+      saving = false; setDirty(true); status('Not saved: ' + err.message, 'err');
+    });
+  }
+  $('saveBtn').onclick = save;
+  document.addEventListener('keydown', function (e) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); save(); }
+  });
+
+  $('restoreBtn').onclick = function () {
+    if (!confirm('Go back to the version saved before the last Save? Your last saved version will be removed.' +
+                 (dirty ? '\n\nYour unsaved changes will also be lost.' : ''))) return;
+    status('Restoring…');
+    swhApi('homeEditRestore', { editKey: editKey }).then(fill, function (err) { status(err.message, 'err'); });
+  };
+  $('viewBtn').onclick = function () { window.open('./', '_blank'); };
+  $('signoutBtn').onclick = function () {
+    if (dirty && !confirm('You have unsaved changes. Sign out anyway?')) return;
+    try { localStorage.removeItem(KEY); } catch (e) {}
+    editKey = ''; dirty = false; $('page').innerHTML = ''; $('keyInput').value = '';
+    showSignin('');
+  };
+  window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  if (editKey) load(); else showSignin('');
+})();
+</script>
+</body>
+</html>
