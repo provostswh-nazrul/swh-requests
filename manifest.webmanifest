@@ -3,7 +3,7 @@
   "name": "SWH Requisition System",
   "short_name": "SWH Requisition",
   "description": "Submit and track Suhrawardy Hall requests and complaints.",
-  "start_url": "./",
+  "start_url": "./resident.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
