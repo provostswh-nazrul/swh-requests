@@ -70,7 +70,15 @@
   #page:focus-within { box-shadow: none; }
   #page a { cursor: text; }
   #page .fill { outline: 1px dashed var(--fill); outline-offset: 1px; }
-</style>
+  #page img.photo { cursor: pointer; }
+  /* Bar that appears above a clicked picture */
+  #imgBar { position: absolute; z-index: 20; display: flex; gap: 4px; background: var(--tool); padding: 5px;
+            border-radius: 10px; box-shadow: 0 2px 10px rgba(0,0,0,.3); }
+  #imgBar[hidden] { display: none; }
+  #imgBar button { background: var(--tool-btn); color: var(--tool-text); border: 0; border-radius: 7px; padding: 6px 9px;
+                   font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  #imgBar button.on { background: var(--brand); }
+  #imgBar #imgRemove { background: #7a2018; }</style>
 </head>
 <body>
 
@@ -97,6 +105,8 @@
       <button type="button" data-cmd="unlink" title="Remove link">Unlink</button>
       <button type="button" id="doneBtn" title="Click inside orange [to fill in] text, then press this to make it normal text">Not orange</button>
       <button type="button" id="noticeBtn" title="Add a new notice at the top of Notices">+ Notice</button>
+      <button type="button" id="picBtn" title="Click on the page where the picture should go, then press this">🖼 Picture</button>
+      <input type="file" id="picFile" accept="image/jpeg,image/png,image/webp,image/gif" hidden>
       <span class="sep"></span>
       <button type="button" data-cmd="undo" title="Undo (Ctrl+Z)">↶</button>
       <button type="button" data-cmd="redo" title="Redo (Ctrl+Y)">↷</button>
@@ -107,7 +117,13 @@
       <span class="status" id="status">Loading…</span>
     </div>
   </div>
-  <div class="help">Click any text on the page and type to change it. Click orange [to fill in] text once and type to replace it. Select text to make it bold, a heading or a link. Press <b>Save</b> when done; visitors who can see the home page get it at once.</div>
+  <div class="help">Click any text on the page and type to change it. Click orange [to fill in] text once and type to replace it. Select text to make it bold, a heading or a link. To add a picture, click where it should go, then press 🖼 Picture; click a picture to resize or remove it. Press <b>Save</b> when done; visitors who can see the home page get it at once.</div>
+  <div id="imgBar" hidden>
+    <button type="button" data-size="photo-s">Small</button>
+    <button type="button" data-size="photo-m">Medium</button>
+    <button type="button" data-size="photo-l">Full width</button>
+    <button type="button" id="imgRemove">Remove picture</button>
+  </div>
   <div id="pageStyle"></div>
   <div id="page" contenteditable="true" spellcheck="true"></div>
 </div>
@@ -239,6 +255,110 @@
     var r = document.createRange(); r.selectNodeContents(li.querySelector('b'));
     var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(r);
     afterEdit();
+  };
+
+  // ---------- Pictures ----------
+  // The picture goes where the cursor was. It is shrunk to at most 1600 pixels and saved
+  // as JPG (GIFs are sent as they are), then stored in Google Drive by Apps Script.
+  var picRange = null;
+  $('picBtn').onclick = function () {
+    var sel = window.getSelection();
+    if (!sel.rangeCount || !inPage(sel.anchorNode)) {
+      alert('First click on the page where the picture should go (for example at the end of a paragraph).');
+      return;
+    }
+    picRange = sel.getRangeAt(0).cloneRange();
+    $('picFile').value = '';
+    $('picFile').click();
+  };
+  $('picFile').onchange = function () {
+    var file = this.files && this.files[0];
+    if (!file || !picRange) return;
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) { alert('Please choose a JPG, PNG, WebP or GIF picture.'); return; }
+    status('Preparing picture…');
+    shrink(file).then(function (pic) {
+      status('Uploading picture…');
+      return swhApi('homeEditImage', { editKey: editKey, name: file.name, mime: pic.mime, data: pic.data });
+    }).then(function (res) {
+      var img = document.createElement('img');
+      img.src = res.url;
+      img.alt = file.name.replace(/\.[^.]*$/, '').replace(/[_-]+/g, ' ');
+      img.className = 'photo photo-m';
+      var sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(picRange);
+      picRange.collapse(false);
+      picRange.insertNode(img);
+      picRange.setStartAfter(img); picRange.collapse(true);
+      sel.removeAllRanges(); sel.addRange(picRange);
+      afterEdit();
+      status('Picture added. Press Save to publish it.', 'dirty');
+      setTimeout(function () { showImgBar(img); }, 300);
+    }).catch(function (err) {
+      status('Picture not added: ' + err.message, 'err');
+    });
+  };
+  function shrink(file) {
+    if (file.type === 'image/gif') {
+      if (file.size > 5 * 1024 * 1024) return Promise.reject(new Error('The GIF is larger than 5 MB.'));
+      return readData(file).then(function (d) { return { mime: 'image/gif', data: d }; });
+    }
+    return readData(file).then(function (dataUrl) {
+      return new Promise(function (ok, fail) {
+        var im = new Image();
+        im.onload = function () {
+          var max = 1600, w = im.naturalWidth, h = im.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+          var c = document.createElement('canvas');
+          c.width = Math.round(w * k); c.height = Math.round(h * k);
+          var g = c.getContext('2d');
+          g.fillStyle = '#ffffff'; g.fillRect(0, 0, c.width, c.height);   // transparent parts become white
+          g.drawImage(im, 0, 0, c.width, c.height);
+          ok({ mime: 'image/jpeg', data: c.toDataURL('image/jpeg', 0.85) });
+        };
+        im.onerror = function () { fail(new Error('This picture could not be read.')); };
+        im.src = dataUrl;
+      });
+    });
+  }
+  function readData(file) {
+    return new Promise(function (ok, fail) {
+      var r = new FileReader();
+      r.onload = function () { ok(r.result); };
+      r.onerror = function () { fail(new Error('This picture could not be read.')); };
+      r.readAsDataURL(file);
+    });
+  }
+
+  // Click a picture: a small bar appears to change its size or remove it.
+  var barImg = null;
+  function showImgBar(img) {
+    barImg = img;
+    var r = img.getBoundingClientRect(), bar = $('imgBar');
+    bar.hidden = false;
+    bar.style.top = Math.max(window.scrollY + 60, window.scrollY + r.top - bar.offsetHeight - 6) + 'px';
+    bar.style.left = Math.max(8, window.scrollX + r.left) + 'px';
+    bar.querySelectorAll('[data-size]').forEach(function (b) { b.classList.toggle('on', img.classList.contains(b.dataset.size)); });
+  }
+  function hideImgBar() { $('imgBar').hidden = true; barImg = null; }
+  $('page').addEventListener('click', function (e) {
+    // Only pictures added with 🖼 Picture (class "photo"), not the hall logo in the top bar.
+    if (e.target.tagName === 'IMG' && e.target.classList.contains('photo')) showImgBar(e.target); else hideImgBar();
+  });
+  $('page').addEventListener('input', hideImgBar);
+  window.addEventListener('resize', hideImgBar);
+  document.querySelectorAll('#imgBar button').forEach(function (b) {
+    b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  });
+  document.querySelectorAll('#imgBar [data-size]').forEach(function (b) {
+    b.onclick = function () {
+      if (!barImg) return;
+      barImg.classList.remove('photo-s', 'photo-m', 'photo-l');
+      barImg.classList.add('photo', b.dataset.size);
+      afterEdit(); showImgBar(barImg);
+    };
+  });
+  $('imgRemove').onclick = function () {
+    if (!barImg) return;
+    barImg.parentNode.removeChild(barImg);
+    hideImgBar(); afterEdit();
   };
 
   function save() {
