@@ -82,6 +82,7 @@
   .updates { margin-top: 10px; font-size: 13px; color: var(--muted); border-left: 3px solid var(--line);
              padding-left: 8px; white-space: pre-wrap; word-break: break-word; }
   .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
+  .archived-note { font-size: 14px; color: var(--muted); border-style: dashed; }
   [hidden] { display: none !important; }
   header { padding-top: max(16px, env(safe-area-inset-top)); }
   .install { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line);
@@ -433,8 +434,14 @@
       if (res.verifyToken) setVerifyPass(t.email, res.verifyToken);
       $('t-verify').hidden = true; $('lookup').hidden = false;
       var list = res.requests || [];
+      // Older resolved requests moved to the archive: show only how many (no details).
+      var archivedN = Number(res.archivedCount) || 0;
+      var archivedNote = archivedN ? '<div class="card archived-note">You also have <b>' + archivedN +
+        ' older resolved request' + (archivedN === 1 ? '' : 's') + '</b> (resolved more than ' +
+        (Number(res.archivedKeepDays) || 90) + ' days ago) that ' + (archivedN === 1 ? 'has' : 'have') +
+        ' been archived. Contact the hall office if you need details.</div>' : '';
       $('results').innerHTML = !list.length
-        ? '<div class="card empty">No requests found for this email and Student ID.</div>'
+        ? (archivedNote || '<div class="card empty">No requests found for this email and Student ID.</div>')
         : list.map(function(r) {
             return '<div class="card">' +
               '<div class="top"><span class="id">' + esc(r.id) + '</span>' +
@@ -446,7 +453,7 @@
               steps(r.status) +
               (r.updates ? '<div class="updates">' + esc(r.updates) + '</div>' : '') +
               '</div>';
-          }).join('');
+          }).join('') + archivedNote;
     }, function(err) {
       busy(btn);
       var msg = err && err.message || String(err);
