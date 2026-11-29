@@ -16,6 +16,36 @@
   var swhSections = ['', '#about', '#office', '#services', '#alumni', '#notices'];
   if (location.search || swhSections.indexOf(location.hash) < 0) location.replace('resident.html' + location.search + location.hash);
 </script>
+<script src="config.js"></script>
+<script>
+  // ON/OFF SWITCH: Script Property SWH_HOME_PAGE = off  -> this page forwards to the
+  // requisition app (resident.html). Delete it or set "on" -> this page is shown.
+  // No GitHub upload or redeploy needed to flip it.
+  // The phone remembers the last answer: if it was "off", the page stays hidden while
+  // the server is asked again, so visitors do not see it flash.
+  (function () {
+    var KEY = 'swhHomePageOff', wasOff = false;
+    try { wasOff = localStorage.getItem(KEY) === '1'; } catch (e) {}
+    if (wasOff) document.documentElement.style.visibility = 'hidden';
+    function show() { document.documentElement.style.visibility = ''; }
+    function goApp() { location.replace('resident.html'); }
+    var url = (window.SWH_CONFIG && window.SWH_CONFIG.apiUrl) || '';
+    if (!/^https:\/\/script\.google\.com\//.test(url) || typeof fetch !== 'function') { show(); return; }
+    var done = false;
+    // If the server is slow: show the page (or, if last known "off", open the app).
+    var timer = setTimeout(function () { if (!done) { done = true; wasOff ? goApp() : show(); } }, 6000);
+    fetch(url, { method: 'POST', body: JSON.stringify({ action: 'homePage' }), redirect: 'follow' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (!j || !j.ok || !j.data) throw new Error('no answer');
+        var off = j.data.on === false;
+        try { off ? localStorage.setItem(KEY, '1') : localStorage.removeItem(KEY); } catch (e) {}
+        clearTimeout(timer);
+        if (off) { done = true; goApp(); } else if (!done) { done = true; show(); }
+      })
+      .catch(function () { if (!done) { done = true; clearTimeout(timer); wasOff ? goApp() : show(); } });
+  })();
+</script>
 <style>
   :root {
     --bg: #f4f6f8; --card: #ffffff; --text: #1d2330; --muted: #5d6776; --line: #dfe3e8;
