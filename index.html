@@ -10,40 +10,58 @@
 <link rel="icon" href="icons/icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Suhrawardy Hall, BUET</title>
-<script>
-  // Old links with a ?… or #… part (e.g. from the earlier app address) still open the requisition app.
-  // Links to this page's own sections (#about, #alumni, …) stay here.
-  var swhSections = ['', '#about', '#office', '#services', '#alumni', '#notices'];
-  if (location.search || swhSections.indexOf(location.hash) < 0) location.replace('resident.html' + location.search + location.hash);
-</script>
 <script src="config.js"></script>
 <script>
-  // ON/OFF SWITCH: Script Property SWH_HOME_PAGE = off  -> this page forwards to the
-  // requisition app (resident.html). Delete it or set "on" -> this page is shown.
-  // No GitHub upload or redeploy needed to flip it.
-  // The phone remembers the last answer: if it was "off", the page stays hidden while
-  // the server is asked again, so visitors do not see it flash.
+  // WHAT THIS PAGE SHOWS (set in Apps Script > Script Properties; no upload or redeploy):
+  //   SWH_HOME_PAGE = off   -> visitors see the "page has moved" notice (below the home page).
+  //   not set / on          -> everyone sees the hall home page.
+  //   SWH_HOME_PREVIEW_KEY  -> open swh.dsw.buet.ac.bd/?preview=<key> once on a phone/computer;
+  //                            that device then always sees the home page (?preview=off forgets it).
+  // Old links with any other ?… or #… part still open the requisition app.
   (function () {
-    var KEY = 'swhHomePageOff', wasOff = false;
-    try { wasOff = localStorage.getItem(KEY) === '1'; } catch (e) {}
-    if (wasOff) document.documentElement.style.visibility = 'hidden';
-    function show() { document.documentElement.style.visibility = ''; }
-    function goApp() { location.replace('resident.html'); }
+    var root = document.documentElement;
+    var sections = ['', '#about', '#office', '#services', '#alumni', '#notices'];
+    var m = /[?&]preview=([^&#]*)/.exec(location.search);
+    if ((location.search && !m) || sections.indexOf(location.hash) < 0) {
+      location.replace('resident.html' + location.search + location.hash);
+      return;
+    }
+    function store(k, v) {
+      try {
+        if (v === undefined) return localStorage.getItem(k);
+        if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v);
+      } catch (e) {}
+      return null;
+    }
+    if (m) {
+      var given = decodeURIComponent(m[1] || '');
+      store('swhHomePreviewKey', given && given !== 'off' ? given : null);
+      try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}  // hide the key
+    }
+    var key = store('swhHomePreviewKey') || '';
+    function setMode(mode, remember) {
+      root.classList.remove('mode-home', 'mode-moved');
+      root.classList.add('mode-' + mode);
+      if (remember) store('swhHomeMode', mode);
+    }
+    // Show the last known answer at once (no flash); first visit stays blank until the server answers.
+    var last = store('swhHomeMode');
+    if (last === 'home' || last === 'moved') setMode(last, false);
     var url = (window.SWH_CONFIG && window.SWH_CONFIG.apiUrl) || '';
-    if (!/^https:\/\/script\.google\.com\//.test(url) || typeof fetch !== 'function') { show(); return; }
-    var done = false;
-    // If the server is slow: show the page (or, if last known "off", open the app).
-    var timer = setTimeout(function () { if (!done) { done = true; wasOff ? goApp() : show(); } }, 6000);
-    fetch(url, { method: 'POST', body: JSON.stringify({ action: 'homePage' }), redirect: 'follow' })
+    function fallback() { if (!/mode-/.test(root.className)) setMode('moved', false); }
+    if (!/^https:\/\/script\.google\.com\//.test(url) || typeof fetch !== 'function') { fallback(); return; }
+    var timer = setTimeout(fallback, 6000);
+    fetch(url, { method: 'POST', body: JSON.stringify({ action: 'homePage', key: key }), redirect: 'follow' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j || !j.ok || !j.data) throw new Error('no answer');
-        var off = j.data.on === false;
-        try { off ? localStorage.setItem(KEY, '1') : localStorage.removeItem(KEY); } catch (e) {}
         clearTimeout(timer);
-        if (off) { done = true; goApp(); } else if (!done) { done = true; show(); }
+        var d = j.data;
+        if (key && !d.preview) store('swhHomePreviewKey', null);   // key changed or wrong: forget it
+        setMode(d.on || d.preview ? 'home' : 'moved', true);
+        root.classList.toggle('previewing', !!d.preview && !d.on);
       })
-      .catch(function () { if (!done) { done = true; clearTimeout(timer); wasOff ? goApp() : show(); } });
+      .catch(function () { clearTimeout(timer); fallback(); });
   })();
 </script>
 <style>
@@ -73,6 +91,23 @@
   nav { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 14px; }
   nav a { color: var(--brand-text); opacity: .85; text-decoration: none; }
   nav a:hover { opacity: 1; text-decoration: underline; }
+
+  /* Which view: set by the script above. Nothing shows until it decides. */
+  html:not(.mode-home):not(.mode-moved) body { visibility: hidden; }
+  html.mode-home #movedPage, html.mode-moved #homePage { display: none; }
+  #previewNote { display: none; background: #1d2330; color: #fff; font-size: 14px; padding: 8px 0; }
+  html.previewing #previewNote { display: block; }
+  #previewNote a { color: #9fe3dc; }
+
+  /* "Page has moved" notice */
+  #movedPage { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
+  .moved { max-width: 460px; width: 100%; text-align: center; background: var(--card); border: 1px solid var(--line);
+           border-radius: 16px; padding: 28px 22px; }
+  .moved img { width: 64px; height: 64px; border-radius: 14px; }
+  .moved h1 { font-size: 22px; margin: 12px 0 8px; }
+  .moved p { margin: 0 0 14px; color: var(--muted); }
+  .moved .addr { font-weight: 600; color: var(--text); word-break: break-all; }
+  .moved .btn.main { background: var(--brand); color: #fff; display: block; margin-top: 6px; }
 
   /* Under construction banner */
   .construction { background: #fff4d6; color: #5c4300; font-size: 15px; padding: 10px 0; border-bottom: 1px solid #f0d58a; }
@@ -125,6 +160,26 @@
 </style>
 </head>
 <body>
+
+<!-- Shown when SWH_HOME_PAGE = off (to visitors without the preview key). -->
+<div id="movedPage">
+  <div class="moved">
+    <img src="icons/icon-192.png" alt="">
+    <h1>This page has moved</h1>
+    <p>The <b>SWH Requisition System</b> of Suhrawardy Hall, BUET is now at</p>
+    <p class="addr">swh.dsw.buet.ac.bd/resident.html</p>
+    <p>Please update your bookmark or use the new QR code on the hall notice board.</p>
+    <a class="btn main" href="resident.html">Open the SWH Requisition System</a>
+  </div>
+</div>
+
+<!-- The hall home page. -->
+<div id="homePage">
+
+<div id="previewNote">
+  <div class="wrap">Preview: only you see this page (preview key). Visitors see the "page has moved" notice.
+    <a href="?preview=off">Stop preview on this device</a></div>
+</div>
 
 <div class="bar">
   <div class="wrap">
@@ -277,6 +332,8 @@
     <span>Contact: <a href="mailto:provostswh@dsw.buet.ac.bd">provostswh@dsw.buet.ac.bd</a></span>
   </div>
 </footer>
+
+</div><!-- /homePage -->
 
 </body>
 </html>
