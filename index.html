@@ -13,8 +13,9 @@
 <script src="config.js"></script>
 <script>
   // WHAT THIS PAGE SHOWS (set in Apps Script > Script Properties; no upload or redeploy):
-  //   SWH_HOME_PAGE = off   -> visitors see the "page has moved" notice (below the home page).
-  //   not set / on          -> everyone sees the hall home page.
+  //   SWH_HOME_PAGE = off   -> visitors see the "page has moved" notice (in this file).
+  //   not set / on          -> everyone sees the hall home page (content from HomePage.html
+  //                            in Apps Script, sent by Api.gs; it is not stored in GitHub).
   //   SWH_HOME_PREVIEW_KEY  -> open swh.dsw.buet.ac.bd/?preview=<key> once on a phone/computer;
   //                            that device then always sees the home page (?preview=off forgets it).
   // Old links with any other ?… or #… part still open the requisition app.
@@ -39,18 +40,37 @@
       try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}  // hide the key
     }
     var key = store('swhHomePreviewKey') || '';
-    function setMode(mode, remember) {
+    function setMode(mode) {
       root.classList.remove('mode-home', 'mode-moved');
       root.classList.add('mode-' + mode);
-      if (remember) store('swhHomeMode', mode);
     }
-    // Show the last known answer at once (no flash); first visit stays blank until the server answers.
-    var last = store('swhHomeMode');
-    if (last === 'home' || last === 'moved') setMode(last, false);
+    // The home page content comes from the server (Apps Script HomePage.html), never from GitHub.
+    var shownHtml = null;
+    function showHome(html) {
+      if (html === shownHtml) { setMode('home'); return; }
+      shownHtml = html;
+      function put() {
+        if (shownHtml !== html) return;     // the server said "moved" (or newer content) meanwhile
+        document.getElementById('homePage').innerHTML = html;
+        setMode('home');
+        if (location.hash) { var t = document.getElementById(location.hash.slice(1)); if (t) t.scrollIntoView(); }
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
+    }
+    function showMoved() {
+      setMode('moved');
+      store('swhHomeHtml', null);           // forget any saved copy of the home page
+      if (shownHtml !== null) { shownHtml = null; var h = document.getElementById('homePage'); if (h) h.innerHTML = ''; }
+    }
+    // Show the last answer at once (no flash). A device that was allowed keeps a copy of the
+    // content; others only remember "moved". A first visit stays blank until the server answers.
+    var saved = store('swhHomeHtml');
+    if (saved) { showHome(saved); if (key) root.classList.add('previewing'); }
+    else if (store('swhHomeMode') === 'moved') setMode('moved');
     var url = (window.SWH_CONFIG && window.SWH_CONFIG.apiUrl) || '';
-    function fallback() { if (!/mode-/.test(root.className)) setMode('moved', false); }
+    function fallback() { if (!/mode-/.test(root.className)) setMode('moved'); }
     if (!/^https:\/\/script\.google\.com\//.test(url) || typeof fetch !== 'function') { fallback(); return; }
-    var timer = setTimeout(fallback, 6000);
+    var timer = setTimeout(fallback, 8000);
     fetch(url, { method: 'POST', body: JSON.stringify({ action: 'homePage', key: key }), redirect: 'follow' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
@@ -58,8 +78,9 @@
         clearTimeout(timer);
         var d = j.data;
         if (key && !d.preview) store('swhHomePreviewKey', null);   // key changed or wrong: forget it
-        setMode(d.on || d.preview ? 'home' : 'moved', true);
         root.classList.toggle('previewing', !!d.preview && !d.on);
+        if (d.html) { store('swhHomeHtml', d.html); store('swhHomeMode', 'home'); showHome(d.html); }
+        else { store('swhHomeMode', 'moved'); showMoved(); }
       })
       .catch(function () { clearTimeout(timer); fallback(); });
   })();
@@ -82,22 +103,10 @@
   a { color: var(--brand); }
   .wrap { max-width: 960px; margin: 0 auto; padding: 0 16px; }
 
-  /* Top bar */
-  .bar { background: var(--brand-dark); color: var(--brand-text); padding-top: env(safe-area-inset-top); }
-  .bar .wrap { display: flex; align-items: center; gap: 12px; padding-top: 10px; padding-bottom: 10px; flex-wrap: wrap; }
-  .brand { display: flex; align-items: center; gap: 10px; color: inherit; text-decoration: none; margin-right: auto; }
-  .brand img { width: 36px; height: 36px; border-radius: 8px; background: #fff; }
-  .brand b { font-size: 17px; }
-  nav { display: flex; gap: 4px 14px; flex-wrap: wrap; font-size: 14px; }
-  nav a { color: var(--brand-text); opacity: .85; text-decoration: none; }
-  nav a:hover { opacity: 1; text-decoration: underline; }
 
   /* Which view: set by the script above. Nothing shows until it decides. */
   html:not(.mode-home):not(.mode-moved) body { visibility: hidden; }
   html.mode-home #movedPage, html.mode-moved #homePage { display: none; }
-  #previewNote { display: none; background: #1d2330; color: #fff; font-size: 14px; padding: 8px 0; }
-  html.previewing #previewNote { display: block; }
-  #previewNote a { color: #9fe3dc; }
 
   /* "Page has moved" notice */
   #movedPage { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
@@ -109,54 +118,7 @@
   .moved .addr { font-weight: 600; color: var(--text); word-break: break-all; }
   .moved .btn.main { background: var(--brand); color: #fff; display: block; margin-top: 6px; }
 
-  /* Under construction banner */
-  .construction { background: #fff4d6; color: #5c4300; font-size: 15px; padding: 10px 0; border-bottom: 1px solid #f0d58a; }
-  .construction a { color: #5c4300; font-weight: 600; }
-  @media (prefers-color-scheme: dark) {
-    .construction { background: #3a2f12; color: #f5dc9a; border-bottom-color: #5c4a1c; }
-    .construction a { color: #f5dc9a; }
-  }
-
-  /* Welcome */
-  .hero { background: var(--brand); color: var(--brand-text); padding: 40px 0 44px; }
-  .hero h1 { margin: 0 0 6px; font-size: clamp(26px, 5vw, 38px); line-height: 1.2; }
-  .hero .sub { margin: 0 0 22px; font-size: 17px; opacity: .92; }
-  .hero .btns { display: flex; gap: 10px; flex-wrap: wrap; }
   .btn { display: inline-block; padding: 12px 20px; border-radius: 10px; font-weight: 600; text-decoration: none; font-size: 16px; }
-  .btn.main { background: #fff; color: var(--brand-dark); }
-  .btn.ghost { border: 1.5px solid rgba(255,255,255,.8); color: #fff; }
-
-  /* Sections */
-  section { padding: 34px 0 6px; scroll-margin-top: 8px; }
-  h2 { font-size: 22px; margin: 0 0 14px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
-  .grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
-  .card h3 { margin: 0 0 6px; font-size: 17px; }
-  .card p { margin: 0 0 8px; }
-  .card p:last-child { margin-bottom: 0; }
-  .muted { color: var(--muted); font-size: 14px; }
-  .facts { display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 14px; }
-  .fact { background: var(--soft); border-radius: 12px; padding: 12px; }
-  .fact b { display: block; font-size: 20px; color: var(--brand); }
-  .fill { color: var(--fill); font-style: italic; }   /* [to fill in] placeholders */
-
-  .people .role { color: var(--muted); font-size: 14px; }
-  .people .name { font-weight: 600; font-size: 17px; }
-
-  a.service { display: block; text-decoration: none; color: var(--text); }
-  a.service:hover { border-color: var(--brand); }
-  .service .go { color: var(--brand); font-weight: 600; font-size: 14px; }
-  .service.feature { background: var(--soft); border-color: var(--brand); }
-
-  .notices { list-style: none; margin: 0; padding: 0; }
-  .notices li { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
-  .notices li:last-child { border-bottom: 0; }
-  .notices time { flex: 0 0 96px; color: var(--muted); font-size: 14px; }
-
-  footer { margin-top: 40px; padding: 22px 0 calc(22px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line);
-           color: var(--muted); font-size: 14px; }
-  footer .wrap { display: flex; gap: 8px 20px; flex-wrap: wrap; justify-content: space-between; }
-  @media (max-width: 520px) { .notices li { flex-direction: column; gap: 2px; } .notices time { flex: none; } }
 </style>
 </head>
 <body>
@@ -174,166 +136,9 @@
 </div>
 
 <!-- The hall home page. -->
-<div id="homePage">
+<!-- The hall home page: its content comes from Apps Script (HomePage.html), only when allowed. -->
+<div id="homePage"></div>
 
-<div id="previewNote">
-  <div class="wrap">Preview: only you see this page (preview key). Visitors see the "page has moved" notice.
-    <a href="?preview=off">Stop preview on this device</a></div>
-</div>
-
-<div class="bar">
-  <div class="wrap">
-    <a class="brand" href="./"><img src="icons/icon-192.png" alt=""><b>Suhrawardy Hall</b></a>
-    <nav aria-label="Sections">
-      <a href="#about">About</a>
-      <a href="#office">Provost &amp; office</a>
-      <a href="#services">Services</a>
-      <a href="#alumni">Alumni</a>
-      <a href="#notices">Notices</a>
-    </nav>
-  </div>
-</div>
-
-<!-- Remove this banner when the page is complete. -->
-<div class="construction" role="status">
-  <div class="wrap">🚧 This page is under construction. The <a href="resident.html">SWH Requisition System</a> is fully working.</div>
-</div>
-
-<div class="hero">
-  <div class="wrap">
-    <h1>Suhrawardy Hall</h1>
-    <p class="sub">Bangladesh University of Engineering and Technology (BUET), Dhaka</p>
-    <div class="btns">
-      <a class="btn main" href="resident.html">SWH Requisition System</a>
-      <a class="btn ghost" href="#notices">Latest notices</a>
-    </div>
-  </div>
-</div>
-
-<main class="wrap">
-
-  <!-- ABOUT: replace the orange [to fill in] text with real facts. -->
-  <section id="about">
-    <h2>About the hall</h2>
-    <div class="card">
-      <p>Suhrawardy Hall is a residential hall for students of BUET.
-        <span class="fill">[to fill in: a short introduction — when the hall was established, who it is named after, and what residents can expect.]</span></p>
-      <div class="facts">
-        <div class="fact"><b class="fill">[–]</b><span class="muted">Established</span></div>
-        <div class="fact"><b class="fill">[–]</b><span class="muted">Resident seats</span></div>
-        <div class="fact"><b class="fill">[–]</b><span class="muted">Blocks / floors</span></div>
-        <div class="fact"><b class="fill">[–]</b><span class="muted">Dining capacity</span></div>
-      </div>
-      <p class="muted" style="margin-top:14px"><b>Facilities:</b>
-        <span class="fill">[to fill in: e.g. dining hall, canteen, reading room, prayer room, games room, Wi-Fi.]</span></p>
-    </div>
-  </section>
-
-  <!-- PROVOST & OFFICE -->
-  <section id="office">
-    <h2>Provost &amp; hall office</h2>
-    <div class="grid people">
-      <div class="card">
-        <div class="role">Provost</div>
-        <div class="name">Dr Nazrul Islam</div>
-        <p class="muted"><span class="fill">[to fill in: designation and department]</span></p>
-        <p><a href="mailto:provostswh@dsw.buet.ac.bd">provostswh@dsw.buet.ac.bd</a></p>
-      </div>
-      <div class="card">
-        <div class="role">Assistant Provost(s)</div>
-        <div class="name fill">[to fill in: name(s)]</div>
-        <p class="muted"><span class="fill">[to fill in: department, email]</span></p>
-      </div>
-      <div class="card">
-        <div class="role">Hall office</div>
-        <div class="name">Suhrawardy Hall Office</div>
-        <p class="muted">Office hours: <span class="fill">[to fill in]</span><br>
-          Phone: <span class="fill">[to fill in]</span></p>
-        <p class="muted">Location: Suhrawardy Hall, BUET, Dhaka-1000</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- SERVICES & LINKS -->
-  <section id="services">
-    <h2>Services &amp; links</h2>
-    <div class="grid">
-      <a class="card service feature" href="resident.html">
-        <h3>SWH Requisition System</h3>
-        <p class="muted">Report a problem in your room or the hall (electrical, plumbing, furniture, cleaning and more) and track its progress. Use your BUET email.</p>
-        <span class="go">Open the app →</span>
-      </a>
-      <div class="card service">
-        <h3>Dining &amp; canteen</h3>
-        <p class="muted"><span class="fill">[to fill in: meal times, dining manager contact, monthly dining rules.]</span></p>
-      </div>
-      <div class="card service">
-        <h3>Seat allotment</h3>
-        <p class="muted"><span class="fill">[to fill in: how to apply for a seat, eligibility, documents needed.]</span></p>
-      </div>
-      <div class="card service">
-        <h3>Hall rules</h3>
-        <p class="muted"><span class="fill">[to fill in: key rules for residents, or a link to the rules PDF.]</span></p>
-      </div>
-      <a class="card service" href="https://www.buet.ac.bd" target="_blank" rel="noopener">
-        <h3>BUET website</h3>
-        <p class="muted">Bangladesh University of Engineering and Technology.</p>
-        <span class="go">www.buet.ac.bd →</span>
-      </a>
-    </div>
-  </section>
-
-  <!-- ALUMNI -->
-  <section id="alumni">
-    <h2>Alumni</h2>
-    <div class="grid">
-      <div class="card">
-        <h3>Our alumni</h3>
-        <p class="muted">Former residents of Suhrawardy Hall are always part of the hall family.
-          <span class="fill">[to fill in: a few lines about the alumni community.]</span></p>
-      </div>
-      <div class="card">
-        <h3>Alumni association</h3>
-        <p class="muted"><span class="fill">[to fill in: name of the association, president / secretary, contact email or link.]</span></p>
-      </div>
-      <div class="card">
-        <h3>Stay connected</h3>
-        <p class="muted">Former residents are welcome to share their news or support the hall.
-          Write to <a href="mailto:provostswh@dsw.buet.ac.bd">provostswh@dsw.buet.ac.bd</a>.
-          <span class="fill">[to fill in: Facebook group or other link.]</span></p>
-      </div>
-    </div>
-  </section>
-
-  <!-- NOTICES: add a new <li> at the top for each notice (newest first). -->
-  <section id="notices">
-    <h2>Notices</h2>
-    <div class="card">
-      <ul class="notices">
-        <li>
-          <time datetime="2026-11-29">29 Nov 2026</time>
-          <div><b>SWH Requisition System is now available.</b>
-            Residents can submit and track requisitions at
-            <a href="resident.html">swh.dsw.buet.ac.bd/resident.html</a> using their BUET email.</div>
-        </li>
-        <li>
-          <time class="fill">[date]</time>
-          <div class="fill">[to fill in: next notice. Copy the block above to add more.]</div>
-        </li>
-      </ul>
-    </div>
-  </section>
-
-</main>
-
-<footer>
-  <div class="wrap">
-    <span>© Suhrawardy Hall, BUET</span>
-    <span>Contact: <a href="mailto:provostswh@dsw.buet.ac.bd">provostswh@dsw.buet.ac.bd</a></span>
-  </div>
-</footer>
-
-</div><!-- /homePage -->
 
 </body>
 </html>
