@@ -1,7 +1,7 @@
 // Service worker: keeps the app screens on the phone so they open instantly and
 // still open without internet. Requests to the Apps Script API are never cached.
 // When you change any file, raise the version number below so phones pick it up.
-var CACHE = 'swh-app-v20';
+var CACHE = 'swh-app-v21';
 var FILES = [
   './', './index.html', './resident.html', './supervisor.html',
   './config.js', './api.js', './install.js',
@@ -21,11 +21,16 @@ self.addEventListener('activate', function (e) {
 });
 
 // Network first (so updates show up), falling back to the saved copy when offline.
+// "no-cache" makes the browser ask GitHub whether the file changed, instead of reusing
+// its own copy for up to 10 minutes, so a newly uploaded page shows at once.
+function fresh(req) {
+  try { return fetch(new Request(req, { cache: 'no-cache' })); } catch (err) { return fetch(req); }
+}
 self.addEventListener('fetch', function (e) {
   var req = e.request;
   if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
   e.respondWith(
-    fetch(req).then(function (res) {
+    fresh(req).then(function (res) {
       var copy = res.clone();
       caches.open(CACHE).then(function (c) { c.put(req, copy); });
       return res;

@@ -40,6 +40,7 @@
       try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) {}  // hide the key
     }
     var key = store('swhHomePreviewKey') || '';
+    var editKey = store('swhHomeEditKey') || '';   // set when this device is signed in to edit.html
     function setMode(mode) {
       root.classList.remove('mode-home', 'mode-moved');
       root.classList.add('mode-' + mode);
@@ -65,18 +66,19 @@
     // Show the last answer at once (no flash). A device that was allowed keeps a copy of the
     // content; others only remember "moved". A first visit stays blank until the server answers.
     var saved = store('swhHomeHtml');
-    if (saved) { showHome(saved); if (key) root.classList.add('previewing'); }
+    if (saved) { showHome(saved); if (key || editKey) root.classList.add('previewing'); }
     else if (store('swhHomeMode') === 'moved') setMode('moved');
     var url = (window.SWH_CONFIG && window.SWH_CONFIG.apiUrl) || '';
     function fallback() { if (!/mode-/.test(root.className)) setMode('moved'); }
     if (!/^https:\/\/script\.google\.com\//.test(url) || typeof fetch !== 'function') { fallback(); return; }
     var timer = setTimeout(fallback, 8000);
-    fetch(url, { method: 'POST', body: JSON.stringify({ action: 'homePage', key: key }), redirect: 'follow' })
+    fetch(url, { method: 'POST', body: JSON.stringify({ action: 'homePage', key: key, editKey: editKey }), redirect: 'follow' })
       .then(function (r) { return r.json(); })
       .then(function (j) {
         if (!j || !j.ok || !j.data) throw new Error('no answer');
         clearTimeout(timer);
         var d = j.data;
+        if (d.editKey === 'wrong') { store('swhHomeEditKey', null); editKey = ''; }   // editor key changed: forget it
         if (key && !d.preview) store('swhHomePreviewKey', null);   // key changed or wrong: forget it
         root.classList.toggle('previewing', !!d.preview && !d.on);
         if (d.html) { store('swhHomeHtml', d.html); store('swhHomeMode', 'home'); showHome(d.html); }
@@ -104,9 +106,13 @@
   .wrap { max-width: 960px; margin: 0 auto; padding: 0 16px; }
 
 
-  /* Which view: set by the script above. Nothing shows until it decides. */
-  html:not(.mode-home):not(.mode-moved) body { visibility: hidden; }
+  /* Which view: set by the script above. Until it decides, only "Loading…" shows. */
+  html:not(.mode-home):not(.mode-moved) #movedPage,
+  html:not(.mode-home):not(.mode-moved) #homePage { display: none; }
   html.mode-home #movedPage, html.mode-moved #homePage { display: none; }
+  html.mode-home #loading, html.mode-moved #loading { display: none; }
+  #loading { min-height: 100vh; display: flex; align-items: center; justify-content: center;
+             color: var(--muted); font-size: 15px; }
 
   /* "Page has moved" notice */
   #movedPage { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px 16px; }
@@ -122,6 +128,8 @@
 </style>
 </head>
 <body>
+
+<div id="loading">Loading Suhrawardy Hall…</div>
 
 <!-- Shown when SWH_HOME_PAGE = off (to visitors without the preview key). -->
 <div id="movedPage">
