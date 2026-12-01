@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#137f78">
-<meta name="description" content="Submit and track Suhrawardy Hall requests and complaints.">
+<meta name="description" content="Submit and track Suhrawardy Hall requisitions and complaints.">
 <meta name="robots" content="noindex, nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
@@ -100,8 +100,8 @@
   <h1>SWH Requisition System</h1>
   <p>Report a problem or request a service, then follow its progress.</p>
   <div class="tabs">
-    <button class="tab on" data-tab="new" type="button">New request</button>
-    <button class="tab" data-tab="track" type="button">My requests</button>
+    <button class="tab on" data-tab="new" type="button">New requisition</button>
+    <button class="tab" data-tab="track" type="button">My requisitions</button>
   </div>
 </header>
 
@@ -111,14 +111,14 @@
     <button class="install-btn" type="button" hidden>Install</button>
     <button class="install-close" type="button" aria-label="Close">×</button>
   </div>
-  <!-- New request -->
+  <!-- New requisition -->
   <section id="tab-new">
     <form class="card" id="form" novalidate>
       <p class="notice">This page helps with maintenance of Suhrawardy Hall and is not part of BUET's official website. For sensitive matters, contact the Provost/ Assistant Provosts directly.</p>
       <label for="email">Your email address</label>
       <input id="email" type="email" autocomplete="off" inputmode="email" placeholder="Must end in buet.ac.bd" required>
       <label for="studentId">Student ID</label>
-      <input id="studentId" autocomplete="off" required>
+      <input id="studentId" autocomplete="off" inputmode="numeric" maxlength="7" pattern="[0-9]{7}" placeholder="7 digits, e.g. 2104123 or 0904123" required>
       <label for="name">Resident name</label>
       <input id="name" autocomplete="off" required>
       <label for="room">Room / block</label>
@@ -133,13 +133,13 @@
       <textarea id="description" required placeholder="What is the problem, and since when?"></textarea>
       <label>How urgent is this issue?</label>
       <div class="seg" id="urgency"></div>
-      <button class="primary" id="submit" type="submit">Submit request</button>
+      <button class="primary" id="submit" type="submit">Submit requisition</button>
       <div class="error" id="form-error"></div>
     </form>
 
     <div class="card" id="verify" hidden>
       <div class="muted">Check your email</div>
-      <p>We emailed a 6-digit number to <b id="verify-email"></b> (subject: "Suhrawardy Hall request — confirm your email address"). Enter it below to submit your request.
+      <p>We emailed a 6-digit number to <b id="verify-email"></b> (subject: "Suhrawardy Hall requisition — confirm your email address"). Enter it below to submit your requisition.
         It can take a minute to arrive; please also check Spam/Junk.</p>
       <label for="verify-code">Verification code</label>
       <input id="verify-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code">
@@ -150,29 +150,27 @@
     </div>
 
     <div class="card done" id="done" hidden>
-      <div class="muted">Your request was received</div>
+      <div class="muted">Your requisition was received</div>
       <div class="big" id="done-id"></div>
       <div class="muted" id="done-email"></div>
-      <p class="muted">Keep this Request ID. You will get an email each time its status changes.</p>
-      <button class="primary" id="done-track" type="button">See my requests</button>
-      <button class="secondary" id="done-another" type="button">Submit another request</button>
+      <p class="muted">Keep this Requisition ID. You will get an email each time its status changes.</p>
+      <button class="primary" id="done-track" type="button">See my requisitions</button>
+      <button class="secondary" id="done-another" type="button">Submit another requisition</button>
     </div>
   </section>
 
-  <!-- My requests -->
+  <!-- My requisitions -->
   <section id="tab-track" hidden>
     <form class="card" id="lookup" novalidate>
-      <p class="notice">Enter the email and Student ID you used when submitting.</p>
+      <p class="notice">Enter the email address you used when submitting.</p>
       <label for="t-email">Email</label>
       <input id="t-email" type="email" autocomplete="off" inputmode="email" required>
-      <label for="t-studentId">Student ID</label>
-      <input id="t-studentId" autocomplete="off" required>
-      <button class="primary" id="lookup-btn" type="submit">Show my requests</button>
+      <button class="primary" id="lookup-btn" type="submit">Show my requisitions</button>
       <div class="error" id="lookup-error"></div>
     </form>
     <div class="card" id="t-verify" hidden>
       <div class="muted">Check your email</div>
-      <p>We emailed a 6-digit number to <b id="t-verify-email"></b> (subject: "Suhrawardy Hall request — confirm your email address"). Enter it below to see your requests.
+      <p>We emailed a 6-digit number to <b id="t-verify-email"></b> (subject: "Suhrawardy Hall requisition — confirm your email address"). Enter it below to see your requisitions.
         It can take a minute to arrive; please also check Spam/Junk.</p>
       <label for="t-verify-code">Verification code</label>
       <input id="t-verify-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code">
@@ -245,7 +243,7 @@
 
   // Nothing personal is stored on the phone: the form always starts empty.
   // Details from the last submission are kept only while this page is open,
-  // so "See my requests" can look them up right away.
+  // so "See my requisitions" can look them up right away.
   var lastSubmitted = { email: '', studentId: '' };
   try { ['swh_email', 'swh_studentId', 'swh_name', 'swh_room'].forEach(function(k) { localStorage.removeItem(k); }); } catch (e) {}
 
@@ -262,7 +260,7 @@
       $('form-error').textContent = 'Please use an email address ending in ' + emailDomain + '.';
       return;
     }
-    if (!f.studentId) missing.push('Student ID');
+    if (!/^\d{7}$/.test(f.studentId)) missing.push('a 7-digit Student ID');
     if (!f.name) missing.push('name');
     if (!f.room) missing.push('room / block');
     if (!/^\+?\d{10,15}$/.test(f.phone.replace(/[\s\-().]/g, ''))) missing.push('a valid phone number');
@@ -376,7 +374,7 @@
   $('done-another').addEventListener('click', function() { $('done').hidden = true; $('verify').hidden = true; $('form').hidden = false; });
 
   $('done-track').addEventListener('click', function() {
-    $('t-email').value = lastSubmitted.email; $('t-studentId').value = lastSubmitted.studentId;
+    $('t-email').value = lastSubmitted.email;
     showTab('track'); lookup();
   });
 
@@ -389,17 +387,17 @@
     }).join('') + '</div>';
   }
 
-  // ---- My requests: same email verification as submitting ----
-  var tracking = null;   // {email, sid, verifyCode, verifyToken}
+  // ---- My requisitions: tracked by email only, same email verification as submitting ----
+  var tracking = null;   // {email, verifyCode, verifyToken}
   ['lookup-btn', 't-verify-btn', 't-verify-resend'].forEach(function(id) { $(id).setAttribute('data-label', $(id).textContent); });
   function inTrackVerify() { return !$('t-verify').hidden; }
   function trackError(msg) { $(inTrackVerify() ? 't-verify-error' : 'lookup-error').textContent = msg; }
 
   function lookup() {
-    var email = $('t-email').value.trim(), sid = $('t-studentId').value.trim();
-    if (!email || !sid) { $('lookup-error').textContent = 'Enter your email and Student ID.'; return; }
+    var email = $('t-email').value.trim();
+    if (!email) { $('lookup-error').textContent = 'Enter your email address.'; return; }
     $('lookup-error').textContent = '';
-    tracking = { email: email, sid: sid };
+    tracking = { email: email };
     if (verifyNeeded) {
       tracking.verifyToken = getVerifyPass(email);
       if (!tracking.verifyToken) { sendTrackCode(); return; }
@@ -429,19 +427,19 @@
     var t = tracking;
     var btn = inTrackVerify() ? $('t-verify-btn') : $('lookup-btn');
     busy(btn, 'Looking…');
-    call('swhResidentLookup', [t.email, t.sid, t.verifyCode || '', t.verifyToken || ''], function(res) {
+    call('swhResidentLookup', [t.email, '', t.verifyCode || '', t.verifyToken || ''], function(res) {
       busy(btn);
       if (res.verifyToken) setVerifyPass(t.email, res.verifyToken);
       $('t-verify').hidden = true; $('lookup').hidden = false;
       var list = res.requests || [];
-      // Older resolved requests moved to the archive: show only how many (no details).
+      // Older resolved requisitions moved to the archive: show only how many (no details).
       var archivedN = Number(res.archivedCount) || 0;
       var archivedNote = archivedN ? '<div class="card archived-note">You also have <b>' + archivedN +
-        ' older resolved request' + (archivedN === 1 ? '' : 's') + '</b> (resolved more than ' +
+        ' older resolved requisition' + (archivedN === 1 ? '' : 's') + '</b> (resolved more than ' +
         (Number(res.archivedKeepDays) || 90) + ' days ago) that ' + (archivedN === 1 ? 'has' : 'have') +
         ' been archived. Contact the hall office if you need details.</div>' : '';
       $('results').innerHTML = !list.length
-        ? (archivedNote || '<div class="card empty">No requests found for this email and Student ID.</div>')
+        ? (archivedNote || '<div class="card empty">No requisitions found for this email address.</div>')
         : list.map(function(r) {
             return '<div class="card">' +
               '<div class="top"><span class="id">' + esc(r.id) + '</span>' +
