@@ -10,10 +10,10 @@
 <link rel="apple-touch-icon" href="icons/apple-touch-icon-supervisor.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="SWH Admin Desk">
+<meta name="apple-mobile-web-app-title" content="SWH Office">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>SWH Admin Desk</title>
-<!-- SWH Admin Desk: one page for the Provost, Assistant Provosts, UDA and Supervisors.
+<title>SWH Office Desk</title>
+<!-- SWH Office Desk: one page for the Provost, Assistant Provosts, UDA and Supervisors.
      Everyone signs in with their own code (Apps Script Script Properties, see AdminDesk.gs). -->
 <style>
   :root {
@@ -47,7 +47,8 @@
   header { position: sticky; top: 0; z-index: 2; background: var(--brand); color: var(--brand-text);
            padding: 14px 16px 12px; padding-top: max(14px, env(safe-area-inset-top)); }
   header h1 { margin: 0; font-size: 18px; font-weight: 600; }
-  header .sub { font-size: 13px; opacity: .9; margin-top: 2px; }
+  header .org { font-size: 12px; opacity: .85; margin-top: 1px; }
+  header .sub { font-size: 13px; opacity: .9; margin-top: 4px; }
   .refresh { background: transparent; border: 1px solid rgba(255,255,255,.6); color: var(--brand-text);
              border-radius: 8px; padding: 5px 10px; font-size: 13px; float: right; cursor: pointer; }
   .hdr-btns { float: right; display: flex; gap: 6px; margin-left: 8px; }
@@ -207,7 +208,8 @@
     <button class="refresh iconbtn" id="btnProfile" type="button" title="My profile" aria-label="My profile" hidden>👤</button>
     <button class="refresh" id="refresh" type="button">Refresh</button>
   </div>
-  <h1>SWH Admin Desk · Suhrawardy Hall</h1>
+  <h1>SWH Office Desk</h1>
+  <div class="org">Suhrawardy Hall, BUET, Dhaka 1000</div>
   <div class="sub" id="sub">Loading…</div>
 </header>
 <div class="bar" id="bar" hidden>

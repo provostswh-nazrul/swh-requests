@@ -1,7 +1,7 @@
 {
   "id": "./supervisor.html",
-  "name": "SWH Admin Desk",
-  "short_name": "SWH Admin Desk",
+  "name": "SWH Office Desk",
+  "short_name": "SWH Office",
   "description": "Suhrawardy Hall Provost, Assistant Provosts, UDA and supervisors: requisitions, assignments and tasks.",
   "start_url": "./swh-admin.html",
   "scope": "./",
