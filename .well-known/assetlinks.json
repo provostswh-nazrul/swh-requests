@@ -1,0 +1,18 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "bd.ac.buet.dsw.swh.requisition",
+      "sha256_cert_fingerprints": ["5B:CF:02:63:26:AA:58:D9:0B:0D:B0:D1:CD:52:B7:AF:11:22:76:64:C6:1F:4C:C9:A1:23:27:38:1A:55:00:D9"]
+    }
+  },
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "bd.ac.buet.dsw.swh.office",
+      "sha256_cert_fingerprints": ["A4:A7:A3:59:03:17:52:34:AD:2A:77:EF:04:63:EE:98:8E:1D:57:E3:D7:AD:11:55:DB:A8:5E:67:B8:BF:BD:69"]
+    }
+  }
+]
