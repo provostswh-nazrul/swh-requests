@@ -210,6 +210,7 @@
   .keycard { max-width: 480px; margin: 24px auto; }
   .keycard label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
   .keycard p { color: var(--muted); font-size: 14px; margin: 0 0 6px; }
+  .keycard .signinmsg { font-size: 14px; font-weight: 600; margin-top: 10px; text-align: center; }
   .linkbtn { background: none; border: 0; color: var(--muted); text-decoration: underline; font-size: 12px; cursor: pointer; padding: 0; }
   .install { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line);
              border-radius: 14px; padding: 10px 12px; margin: 12px 16px 0; font-size: 14px; }
@@ -1234,7 +1235,8 @@
     render();
   }
 
-  function signIn(message) {
+  // error: shown in red under the button (e.g. a wrong code), with the user name kept and the code box ready.
+  function signIn(message, error) {
     ME = null; all = []; tasks = []; $('bar').hidden = true;
     $('btnProfile').hidden = true; $('btnSettings').hidden = true; $('btnUrgent').hidden = true; $('btnUrgentTask').hidden = true; $('btnMine').hidden = true; $('btnMenu').hidden = true; showMenu(false);
     $('sub').textContent = 'Sign in';
@@ -1242,27 +1244,40 @@
       '<form class="card keycard" id="codeform">' +
       '<p>' + esc(message || 'Enter your user name (or the email in your profile) and your 6-digit code. They are remembered on this phone.') + '</p>' +
       '<label for="userin">User name or email</label>' +
-      '<input class="who" id="userin" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" ' +
+      '<input class="who" id="userin" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" ' +
         'value="' + esc(ls('swhDeskUser')) + '" placeholder="e.g. supervisor">' +
       '<label for="codein">Code</label>' +
-      '<input class="who" id="codein" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="6 digits">' +
-      '<button type="submit" class="save" id="codesave">Sign in</button><div class="msg" id="codemsg"></div>' +
+      '<input class="who" id="codein" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" enterkeyhint="go" placeholder="6 digits">' +
+      '<button type="submit" class="save" id="codesave">Sign in</button><div class="msg signinmsg" id="codemsg" role="alert"></div>' +
       '</form>';
-    $('codeform').addEventListener('submit', function (e) {
-      e.preventDefault();
-      var u = $('userin').value.trim().toLowerCase(), c = $('codein').value.trim();
-      if (!u) { $('codemsg').textContent = 'Please enter your user name.'; return; }
-      if (!/^\d{6}$/.test(c)) { $('codemsg').textContent = 'The code is 6 digits.'; return; }
-      ls('swhDeskUser', u);
-      CODE = u + ':' + c; ls('swhDeskLogin', CODE); filter = ''; load();
-    });
+    if (error) { $('codemsg').textContent = error; $('codein').focus(); }
+    // Enter (or Go on a phone keypad): in the user name box it moves to the code; in the code box it signs in.
+    $('userin').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); $('codein').focus(); } });
+    $('codein').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); trySignIn(); } });
+    $('codeform').addEventListener('submit', function (e) { e.preventDefault(); trySignIn(); });
+  }
+  function trySignIn() {
+    var u = $('userin').value.trim().toLowerCase(), c = $('codein').value.trim(), msg = $('codemsg');
+    if (!u) { msg.textContent = 'Please enter your user name.'; $('userin').focus(); return; }
+    if (!/^\d{6}$/.test(c)) { msg.textContent = 'The code is 6 digits.'; $('codein').focus(); return; }
+    if ($('codesave').disabled) return;
+    msg.textContent = ''; $('codesave').disabled = true; $('codesave').textContent = 'Signing in…';
+    ls('swhDeskUser', u);
+    CODE = u + ':' + c; ls('swhDeskLogin', CODE); filter = ''; load();
   }
 
   function failed(err) {
     var m = err && err.message || String(err);
     if (/wrong code|wrong user name|wrong supervisor code|too many wrong codes/i.test(m)) {
+      var wasSigningIn = !!$('codein');          // typed just now, or a saved code that no longer works
       CODE = ''; ls('swhDeskLogin', '');
-      signIn(/too many/i.test(m) ? m : 'That code is not correct (it may have been changed). Enter your current code.');
+      signIn('', /too many/i.test(m) ? m : wasSigningIn ? 'Wrong user name or code. Please try again.' :
+        'Your code is not correct any more (it may have been changed). Enter your current code.');
+      return;
+    }
+    if ($('codesave')) {                          // could not reach the server while signing in
+      $('codesave').disabled = false; $('codesave').textContent = 'Sign in';
+      $('codemsg').textContent = 'Could not sign in: ' + m;
       return;
     }
     $('sub').textContent = 'Could not load';
