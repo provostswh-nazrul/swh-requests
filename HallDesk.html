@@ -494,6 +494,7 @@
   function histText(e) {
     e = String(e).replace(/^(\d{4}-\d{2}-\d{2}(?: \d{1,2}:\d{2})? — [^—:\n]+?) — [^—:\n]+?(?=:| comment:| marked | removed | assigned )/, '$1')
       .replace(/^(\d{4}-\d{2}-\d{2}(?: \d{1,2}:\d{2})? — [^—:\n]+?) \((?!Maintenance\)|Union\)|Mess\))[^()\n]+\)(?=:| comment:)/, '$1');
+    e = e.replace(/(?:Assistant Provost|AP) \((Maintenance|Union|Mess)\)/g, 'AP-$1').replace(/AP-Maintenance/g, 'AP-Maint');   // AP-Mess style
     var m = /^(\d{4}-\d{2}-\d{2}) (\d{1,2}:\d{2})/.exec(e);
     return m ? '<span class="hd">' + m[1] + '</span><span class="ht"> ' + m[2] + '</span>' + esc(e.slice(m[0].length)) : esc(e);
   }
