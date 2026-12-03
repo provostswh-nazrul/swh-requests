@@ -70,16 +70,23 @@
   .chip .n { opacity: .75; margin-left: 4px; }
   .chip.pvchip { border-color: var(--pv); }
   .chip.pvchip.on { background: var(--pv); color: var(--pv-text); }
-  /* Received / In Progress: the same colours as their status labels on the cards. */
-  .chip.sub.s-received { background: var(--received-bg); color: var(--received-text); border-color: transparent; }
-  .chip.sub.s-progress { background: var(--progress-bg); color: var(--progress-text); border-color: transparent; }
-  .chip.sub.s-received.on { background: var(--received-text); color: var(--card); }
-  .chip.sub.s-progress.on { background: var(--progress-text); color: var(--card); }
-  /* Phones: the four main tabs on one row. */
-  @media (max-width: 420px) {
-    .chips { gap: 5px; }
-    #chips > .chip { padding: 6px 8px; font-size: 13.5px; }
-    #chips > .chip .n { margin-left: 3px; }
+  /* Received / In Progress (inside On Track): one shared colour, different from the main tabs. */
+  .chip.sub { background: var(--progress-bg); color: var(--progress-text); border-color: transparent; }
+  .chip.sub.on { background: var(--progress-text); color: var(--card); }
+  /* Main tabs: always one row; on a phone they share the width and shrink a little. */
+  .mainrow { display: flex; gap: 8px; width: 100%; }
+  @media (max-width: 480px) {
+    .mainrow { gap: 4px; }
+    .mainrow > .chip { flex: 1 1 auto; min-width: 0; padding: 6px 4px; font-size: 13px; text-align: center;
+                       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mainrow > .chip .n { margin-left: 3px; }
+    #chips .chiprow2 { gap: 3px; flex-wrap: nowrap; }
+    #chips .chiprow2 .subchips { gap: 3px; padding-left: 4px; flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
+    #chips .chiprow2 .chip { font-size: 12px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    #chips .chiprow2 .chip.sub { padding: 3px 6px; }
+    #chips .chiprow2 .chip.minor { padding: 3px 4px; }
+    #chips .chiprow2 .chip .n { margin-left: 2px; }
+    #chips .chiprow2 .minors { flex: 0 1 auto; min-width: 0; }
   }
   .chiprow2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; }
   .subchips { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 6px; border-left: 3px solid var(--line); }
@@ -400,11 +407,12 @@
       var on = c[0] === 'open' ? inOpen(filter) : c[0] === filter;
       return chipHtml(c, on, c[0] === 'delayed' || c[0] === 'tasks' || c[0] === 'mine' ? ' pvchip' : '');
     }).join('');
+    html = '<div class="mainrow">' + html + '</div>';      // main tabs: always one row
     // One shared second row: On Track's Received / In Progress on the left (tapping the chosen one again
     // shows both), the small tabs (Resolved, Tasks Done) on the right, so no line is wasted on a phone.
     var minor = minorList();
     var subs = inOpen(filter) ? '<span class="subchips">' + OPEN_SUBS.map(function(s) {
-      return chipHtml(s[0] === filter ? ['open', s[1]] : s, s[0] === filter, ' sub ' + (s[0] === 'Received' ? 's-received' : 's-progress'));
+      return chipHtml(s[0] === filter ? ['open', s[1]] : s, s[0] === filter, ' sub');
     }).join('') + '</span>' : '';
     var minors = minor.length ? '<span class="minors">' + minor.map(function(c) { return chipHtml(c, c[0] === filter, ' minor'); }).join('') + '</span>' : '';
     if (subs || minors) html += '<div class="chiprow2">' + subs + minors + '</div>';
