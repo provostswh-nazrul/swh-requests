@@ -70,6 +70,17 @@
   .chip .n { opacity: .75; margin-left: 4px; }
   .chip.pvchip { border-color: var(--pv); }
   .chip.pvchip.on { background: var(--pv); color: var(--pv-text); }
+  /* Received / In Progress: the same colours as their status labels on the cards. */
+  .chip.sub.s-received { background: var(--received-bg); color: var(--received-text); border-color: transparent; }
+  .chip.sub.s-progress { background: var(--progress-bg); color: var(--progress-text); border-color: transparent; }
+  .chip.sub.s-received.on { background: var(--received-text); color: var(--card); }
+  .chip.sub.s-progress.on { background: var(--progress-text); color: var(--card); }
+  /* Phones: the four main tabs on one row. */
+  @media (max-width: 420px) {
+    .chips { gap: 5px; }
+    #chips > .chip { padding: 6px 8px; font-size: 13.5px; }
+    #chips > .chip .n { margin-left: 3px; }
+  }
   .chiprow2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; }
   .subchips { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 6px; border-left: 3px solid var(--line); }
   .chip.sub { padding: 3px 7px; font-size: 12px; }
@@ -334,19 +345,15 @@
   // ---- Tabs (chips) ----
   // Every open requisition is in exactly one of: On Track (Received or In Progress, not delayed) or
   // Delayed (Overdue or Not started). On Track has a second row: Received, In Progress (tap again to
-  // see both). Staff: On Track, Delayed, Office Tasks; the Provost: Delayed, On Track, Office Tasks.
-  // A third main tab lists what was assigned (APs: "Assigned by Provost"; Supervisor / UDA: "Assigned
-  // by APs/Provost"; Provost: "Assigned", to anyone). Comments do not put a card there: they are
-  // highlighted on the card. Resolved and Tasks Done sit at the end as small, low-key tabs.
-  // My profile (👤) and Settings (⚙, Provost) are buttons at the top right, not tabs.
-  var TASKS_NAME = 'Office Tasks', OPEN_NAME = 'On Track';
+  // see both). Staff: On Track, Delayed, Assigned, Office; the Provost: Delayed, On Track, Assigned, Office.
+  // "Assigned" lists what was assigned to me (Provost: to anyone). Comments do not put a card there:
+  // they are highlighted in the card's history. "Office" = office tasks. Resolved and Tasks Done sit
+  // at the end as small, low-key tabs. My profile (👤) and Settings (⚙, Provost) are buttons at the top right.
+  var TASKS_NAME = 'Office Tasks', TASKS_TAB = 'Office', OPEN_NAME = 'On Track';   // short tab names fit one row on a phone
   var OPEN_SUBS = [['Received', 'Received'], ['In Progress', 'In Progress']];
   function inOpen(f) { return f === 'open' || OPEN_SUBS.some(function(s) { return s[0] === f; }); }
-  // The assigned tab's name says who assigns to whom.
   function mineName() {
-    if (ME.role === 'provost') return 'Assigned';
-    if (isAp(ME.role)) return 'Assigned by Provost';
-    return 'Assigned by APs/Provost';
+    return 'Assigned';
   }
   function chipList() {          // main tabs
     if (!ME) return [];
@@ -356,7 +363,7 @@
       // A view of cards that are also in On Track or Delayed (not extra ones). Not on the General desk.
       if (!ME.viewOnly) c.push(['mine', mineName()]);
     }
-    if (ME.canTasks) c.push(['tasks', TASKS_NAME]);
+    if (ME.canTasks) c.push(['tasks', TASKS_TAB]);
     return c;
   }
   function minorList() {         // low-key tabs at the end
@@ -397,7 +404,7 @@
     // shows both), the small tabs (Resolved, Tasks Done) on the right, so no line is wasted on a phone.
     var minor = minorList();
     var subs = inOpen(filter) ? '<span class="subchips">' + OPEN_SUBS.map(function(s) {
-      return chipHtml(s[0] === filter ? ['open', s[1]] : s, s[0] === filter, ' sub');
+      return chipHtml(s[0] === filter ? ['open', s[1]] : s, s[0] === filter, ' sub ' + (s[0] === 'Received' ? 's-received' : 's-progress'));
     }).join('') + '</span>' : '';
     var minors = minor.length ? '<span class="minors">' + minor.map(function(c) { return chipHtml(c, c[0] === filter, ' minor'); }).join('') + '</span>' : '';
     if (subs || minors) html += '<div class="chiprow2">' + subs + minors + '</div>';
