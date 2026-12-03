@@ -77,6 +77,9 @@
   .muted { color: var(--muted); font-size: 14px; }
   .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .id { font-weight: 700; font-size: 17px; color: var(--brand); }
+  .top .days { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .top .days.late { color: var(--urgent-text); font-weight: 700; }
+  .top .days.done { color: var(--resolved-text); font-weight: 600; }
   .pill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 10px; }
   .pill.received { background: var(--received-bg); color: var(--received-text); }
   .pill.progress { background: var(--progress-bg); color: var(--progress-text); }
@@ -477,7 +480,7 @@
             return '<div class="card">' +
               '<div class="top"><span class="id">' + esc(r.id) + '</span>' +
               '<span class="pill ' + statusClass(r.status) + '">' + esc(r.status) + '</span>' +
-              (r.urgency === 'Urgent' ? '<span class="pill urgent">Urgent</span>' : '') + '</div>' +
+              (r.urgency === 'Urgent' ? '<span class="pill urgent">Urgent</span>' : '') + daysHtml(r, overdueDays) + '</div>' +
               '<div class="cat">' + esc(r.category) + '</div>' +
               '<div class="desc">' + esc(r.description) + '</div>' +
               '<div class="meta">' + (r.location ? esc(r.location) + ' · ' : '') + 'Submitted ' + esc(r.submitted) + '</div>' +
@@ -531,6 +534,24 @@
     return '<div class="updates"><div class="hfold"><button type="button" class="histbtn" data-h="open">History (' + all.length + ') ▾</button>' +
       shown.join('') + '</div>' +
       '<div class="hfull" hidden><button type="button" class="histbtn" data-h="close">Hide history ▴</button>' + all.map(line).join('') + '</div></div>';
+  }
+  // Days open, at the right of the card's top line ("Today", "1 day", "9 days"); red once overdue. Not for resolved ones.
+  function daysHtml(r, overdueDays) {
+    if (r.status === 'Resolved') {
+      // How long it took: from the submission date to the date of the last "…: Resolved" line in the history.
+      var lines = String(r.updates || '').split('\n'), res = null;
+      for (var i = lines.length - 1; i >= 0 && !res; i--) {
+        var m = /^(\d{4})-(\d{2})-(\d{2})\b[^\n]*?: Resolved/.exec(lines[i]);
+        if (m) res = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+      }
+      if (!res || !r.sortTime) return '';
+      var s = new Date(r.sortTime + 6 * 3600000);              // the submission date in Dhaka time
+      var took = Math.max(0, Math.round((res - Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate())) / 86400000));
+      return '<span class="days done">' + (took === 0 ? 'Resolved the same day' : 'Resolved in ' + took + (took === 1 ? ' day' : ' days')) + '</span>';
+    }
+    if (typeof r.daysOpen !== 'number') return '';
+    var d = r.daysOpen, txt = d === 0 ? 'Today' : d + (d === 1 ? ' day' : ' days');
+    return '<span class="days' + (d >= overdueDays ? ' late' : '') + '">' + txt + '</span>';
   }
   // Overdue (open overdueDays+ days, not resolved): ask the hall office about the delay, once a day.
   function queryHtml(r, overdueDays) {
