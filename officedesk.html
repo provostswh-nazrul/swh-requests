@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#137f78">
+<meta name="robots" content="noindex, nofollow">
+<link rel="manifest" href="manifest-supervisor.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon-supervisor.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SWH Office">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>SWH Office Desk</title>
+<!-- SWH Office Desk: one page for the Provost, Assistant Provosts, UDA and Supervisors.
+     Everyone signs in with their own code (Apps Script Script Properties, see OfficeDesk.gs). -->
+<style>
+  :root {
+    --bg: #f4f6f8; --card: #ffffff; --text: #1d2330; --muted: #5d6776; --line: #e1e5ea;
+    --brand: #137f78; --brand-text: #ffffff;
+    --urgent-bg: #fde8e7; --urgent-text: #a3261c;
+    --received-bg: #eef1f5; --received-text: #3f4a5a;
+    --progress-bg: #dbe9f7; --progress-text: #0b5394;
+    --resolved-bg: #dcefe0; --resolved-text: #1e6b34;
+    --chip-on-bg: #137f78; --chip-on-text: #ffffff;
+    --pv: #5b3cc4; --pv-tint: #efeafd; --pv-text: #ffffff;
+    --stale-text: #9a6700; --overdue-line: #c62828; --overdue-tint: #fdecea; --overdue-badge-text: #fff;
+    --stale-line: #d29922; --stale-tint: #fff6dc; --stale-badge-text: #3d2c00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12161c; --card: #1c222b; --text: #e8ecf1; --muted: #9aa5b4; --line: #2c3440;
+      --brand: #1a9d94; --urgent-bg: #4a1f1c; --urgent-text: #ffb4ab;
+      --received-bg: #2a313c; --received-text: #c9d1dc;
+      --progress-bg: #1d3550; --progress-text: #9cc7f2;
+      --resolved-bg: #1c3a26; --resolved-text: #9fd9ae;
+      --chip-on-bg: #1a9d94;
+      --pv: #a48cf0; --pv-tint: #2a2340; --pv-text: #14101f;
+      --stale-text: #e3b341; --overdue-line: #f85149; --overdue-tint: #3a1d1b;
+      --stale-line: #e3b341; --stale-tint: #33290f; --stale-badge-text: #1c1500;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 15px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--brand); color: var(--brand-text);
+           padding: 14px 16px 12px; padding-top: max(14px, env(safe-area-inset-top)); }
+  header h1 { margin: 0; font-size: 18px; font-weight: 600; }
+  header .org { font-size: 12px; opacity: .85; margin-top: 1px; }
+  header .sub { font-size: 13px; opacity: .9; margin-top: 4px; }
+  .refresh { background: transparent; border: 1px solid rgba(255,255,255,.6); color: var(--brand-text);
+             border-radius: 8px; padding: 5px 10px; font-size: 13px; float: right; cursor: pointer; }
+  .hdr-btns { float: right; display: flex; gap: 6px; margin-left: 8px; }
+  .hdr-btns .refresh { float: none; }
+  .refresh.iconbtn { font-size: 16px; padding: 3px 9px; line-height: 1.2; }
+  .refresh.on { background: rgba(255,255,255,.25); }
+  .fwdlink { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
+  .fwdlink button { background: none; border: 0; padding: 0; color: var(--pv); text-decoration: underline; font: inherit; cursor: pointer; }
+  .backbtn { background: none; border: 0; color: var(--brand); font-size: 14px; font-weight: 600; padding: 4px 0 10px; cursor: pointer; }
+  .bar { background: var(--bg); padding: 10px 16px 6px; border-bottom: 1px solid var(--line); }
+  .whoami { font-size: 13px; color: var(--muted); margin-bottom: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .whoami b { color: var(--text); }
+  .search { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+            background: var(--card); color: var(--text); font-size: 15px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0 4px; }
+  .chip { flex: none; border: 1px solid var(--line); background: var(--card); color: var(--text);
+          border-radius: 999px; padding: 6px 14px; font-size: 14px; cursor: pointer; }
+  .chip.on { background: var(--chip-on-bg); color: var(--chip-on-text); border-color: transparent; }
+  .chip .n { opacity: .75; margin-left: 4px; }
+  .chip.pvchip { border-color: var(--pv); }
+  .chip.pvchip.on { background: var(--pv); color: var(--pv-text); }
+  /* Received / In Progress (inside On Track): one shared colour, different from the main tabs. */
+  .chip.sub { background: var(--progress-bg); color: var(--progress-text); border-color: transparent; }
+  .chip.sub.on { background: var(--progress-text); color: var(--card); }
+  /* Main tabs: always one row; on a phone they share the width and shrink a little. */
+  .mainrow { display: flex; gap: 8px; width: 100%; }
+  @media (max-width: 480px) {
+    .mainrow { gap: 4px; }
+    .mainrow > .chip { flex: 1 1 auto; min-width: 0; padding: 6px 4px; font-size: 13px; text-align: center;
+                       white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .mainrow > .chip .n { margin-left: 3px; }
+    #chips .chiprow2 { gap: 3px; flex-wrap: nowrap; }
+    #chips .chiprow2 .subchips { gap: 3px; padding-left: 4px; flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
+    #chips .chiprow2 .chip { font-size: 12px; white-space: nowrap; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    #chips .chiprow2 .chip.sub { padding: 3px 6px; }
+    #chips .chiprow2 .chip.minor { padding: 3px 4px; }
+    #chips .chiprow2 .chip .n { margin-left: 2px; }
+    #chips .chiprow2 .minors { flex: 0 1 auto; min-width: 0; }
+  }
+  .chiprow2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; }
+  .subchips { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 6px; border-left: 3px solid var(--line); }
+  .chip.sub { padding: 3px 7px; font-size: 12px; }
+  .chiprow2 .minors { gap: 0; }
+  .chiprow2 .chip.minor { padding: 3px 5px; font-size: 12px; }
+  .chiprow2 .chip .n { margin-left: 3px; }
+  /* Low-key tabs (Resolved, Tasks Done): small, plain, at the end of the row. */
+  .minors { display: flex; gap: 4px; margin-left: auto; align-items: center; }
+  .chip.minor { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 8px; font-size: 13px; }
+  .chip.minor.on { background: var(--line); color: var(--text); }
+  /* Marked Urgent by the Provost: red frame and an "Urgent" tag. */
+  .card.pvurgent { border: 2px solid var(--urgent-text); }
+  .card.pvurgent:not(.overdue):not(.stale) { background: var(--urgent-bg); }
+  .pill.pvurgent { background: var(--urgent-text); color: var(--card); }
+  .smallacts { margin-top: 8px; font-size: 13.5px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
+  .smallacts button { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; font: inherit; cursor: pointer; }
+  .smallacts button.pvl { color: var(--pv); }
+  main { padding: 12px 16px 32px; max-width: 720px; margin: 0 auto; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+          padding: 14px; margin-bottom: 12px; }
+  .top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .id { font-weight: 700; font-size: 17px; color: var(--brand); }
+  .pill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 10px; }
+  .pill.received { background: var(--received-bg); color: var(--received-text); }
+  .pill.progress { background: var(--progress-bg); color: var(--progress-text); }
+  .pill.resolved { background: var(--resolved-bg); color: var(--resolved-text); }
+  .pill.urgent { background: var(--urgent-bg); color: var(--urgent-text); }
+  .pill.pv { background: var(--pv); color: var(--pv-text); }
+  .pill.saving { background: var(--line); color: var(--muted); }
+  .pill.tag { background: var(--pv-tint); color: var(--pv); border: 1px solid var(--pv); }
+  .days { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .cat { font-weight: 600; margin-top: 8px; }
+  .desc { margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+  .meta { margin-top: 2px; font-size: 12px; color: var(--muted); }
+  .cat .loc { font-weight: 400; color: var(--muted); }
+  .contact { margin-top: 8px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+  .contact a { color: var(--brand); text-decoration: none; font-weight: 600; white-space: nowrap; }
+  .contact .nowrap { white-space: nowrap; }
+  .contact .mailicon { font-size: 16px; line-height: 1; padding: 0 4px; vertical-align: -1px; }
+  .who-line { margin-top: 8px; font-size: 14px; font-weight: 600; }
+  .mail { display: inline-block; margin-top: 4px; font-size: 13px; color: var(--brand); word-break: break-all; text-decoration: none; }
+  .call { display: inline-block; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--brand);
+          text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
+  .note { margin-top: 8px; font-size: 12px; line-height: 1.4; color: var(--muted); border-left: 3px solid var(--line);
+          padding-left: 8px; white-space: pre-wrap; word-break: break-word; }
+  .note .h + .h { margin-top: 2px; }
+  /* A comment by the Provost / an AP inside the history */
+  .note .hcmt { background: var(--progress-bg); color: var(--progress-text); border-radius: 6px; padding: 2px 6px; font-weight: 600; }
+  .histbtn { background: none; border: 0; padding: 2px 0 0; color: var(--brand); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .btnrow { display: flex; gap: 8px; margin-top: 10px; }
+  .btnrow .toggle { margin-top: 0; }
+  .toggle { margin-top: 10px; width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--brand);
+            background: transparent; color: var(--brand); font-size: 15px; font-weight: 600; cursor: pointer; }
+  .toggle.pvt { border-color: var(--pv); color: var(--pv); }
+  .panel { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 10px; }
+  .panel label { display: block; font-size: 13px; color: var(--muted); margin: 8px 0 4px; }
+  .statuses { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .sbtn { padding: 10px 4px; border-radius: 10px; border: 1px solid var(--line); background: var(--card);
+          color: var(--text); font-size: 14px; cursor: pointer; }
+  .sbtn.on { background: var(--brand); color: var(--brand-text); border-color: transparent; font-weight: 600; }
+  .checks { display: flex; flex-wrap: wrap; gap: 8px; }
+  .checks label { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px 10px; border: 1px solid var(--line);
+                  border-radius: 10px; color: var(--text); font-size: 14px; cursor: pointer; background: var(--card); }
+  .checks input { width: 18px; height: 18px; margin: 0; }
+  textarea, .who { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 10px;
+                   background: var(--bg); color: var(--text); font: inherit; }
+  textarea { min-height: 70px; resize: vertical; }
+  .save { margin-top: 10px; width: 100%; padding: 12px; border: 0; border-radius: 10px;
+          background: var(--brand); color: var(--brand-text); font-size: 16px; font-weight: 600; cursor: pointer; }
+  .save.pvs { background: var(--pv); color: var(--pv-text); }
+  .save.alt { background: transparent; color: var(--brand); border: 1px solid var(--brand); }
+  .save:disabled { opacity: .6; }
+  .msg { font-size: 13px; margin-top: 6px; color: var(--urgent-text); }
+  .empty, .error { text-align: center; color: var(--muted); padding: 40px 12px; }
+  .error { color: var(--urgent-text); }
+  .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); background: #1d2330; color: #fff;
+           padding: 10px 16px; border-radius: 10px; font-size: 14px; opacity: 0; transition: opacity .2s;
+           pointer-events: none; max-width: calc(100% - 32px); z-index: 5; }
+  .toast.show { opacity: 1; }
+  [hidden] { display: none !important; }
+  .keycard { max-width: 480px; margin: 24px auto; }
+  .keycard label { display: block; font-size: 14px; font-weight: 600; margin: 12px 0 6px; }
+  .keycard p { color: var(--muted); font-size: 14px; margin: 0 0 6px; }
+  .linkbtn { background: none; border: 0; color: var(--muted); text-decoration: underline; font-size: 12px; cursor: pointer; padding: 0; }
+  .install { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line);
+             border-radius: 14px; padding: 10px 12px; margin: 12px 16px 0; font-size: 14px; }
+  .install .install-text { flex: 1; }
+  .install .install-btn { border: 0; border-radius: 8px; background: var(--brand); color: var(--brand-text);
+                          padding: 8px 12px; font-weight: 600; cursor: pointer; }
+  .install .install-close { border: 0; background: transparent; color: var(--muted); font-size: 18px; cursor: pointer; }
+  .group { display: flex; align-items: center; gap: 8px; margin: 18px 2px 8px; font-size: 13px; font-weight: 700;
+           letter-spacing: .3px; text-transform: uppercase; color: var(--muted); }
+  .group:first-child { margin-top: 4px; }
+  .group .gn { font-size: 12px; border-radius: 999px; padding: 1px 8px; background: var(--line); color: var(--text); }
+  .group.overdue { color: var(--urgent-text); }
+  .group.stale { color: var(--stale-text); }
+  /* Colour code: red = overdue (not resolved for 7+ days), amber = not started (Received for 1+ days). */
+  .card.overdue { background: var(--overdue-tint); border-color: var(--overdue-line); border-left: 6px solid var(--overdue-line); }
+  .card.stale { background: var(--stale-tint); border-color: var(--stale-line); border-left: 6px solid var(--stale-line); }
+  .card.overdue .days { color: var(--overdue-line); font-weight: 700; }
+  .card.stale .days { color: var(--stale-text); font-weight: 700; }
+  .pill.flag-overdue { background: var(--overdue-line); color: var(--overdue-badge-text); }
+  .pill.flag-stale { background: var(--stale-line); color: var(--stale-badge-text); }
+  /* Desk notices (comments / assignments) and who has seen them */
+  .newbox { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: var(--pv-tint); border: 1px solid var(--pv); font-size: 13px; }
+  .newbox .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .newbox b { color: var(--pv); }
+  .newbox .text { margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
+  /* Comments by the Provost / APs: always highlighted on the card. */
+  .cmtbox { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: var(--progress-bg); border: 1px solid var(--progress-text); font-size: 14px; }
+  .cmtbox .cmt + .cmt { margin-top: 8px; padding-top: 8px; border-top: 1px dashed var(--progress-text); }
+  .cmtbox .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+  .cmtbox b { color: var(--text); }
+  .cmtbox .text { margin-top: 3px; white-space: pre-wrap; word-break: break-word; font-weight: 600; }
+  /* Shared by the Supervisor and the UDA, one part done. */
+  .partbox { margin-top: 10px; padding: 8px 10px; border-radius: 10px; background: var(--resolved-bg); color: var(--resolved-text);
+             border: 1px dashed var(--resolved-text); font-size: 13.5px; }
+  .partbox b { color: var(--resolved-text); }
+  .seenbtn { margin-left: auto; border: 1px solid var(--pv); background: var(--pv); color: var(--pv-text); border-radius: 8px;
+             padding: 5px 12px; font-weight: 600; cursor: pointer; }
+  .log { margin-top: 10px; font-size: 12.5px; color: var(--muted); border-left: 3px solid var(--pv); padding-left: 8px; }
+  .log div { margin: 2px 0; }
+  .log .ok { color: var(--resolved-text); font-weight: 600; }
+  .log .wait { color: var(--stale-text); font-weight: 600; }
+  .banner { display: flex; gap: 10px; align-items: center; background: var(--pv-tint); border: 1px solid var(--pv);
+            border-radius: 12px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
+  .banner b { color: var(--pv); }
+  .banner button { margin-left: auto; border: 0; background: var(--pv); color: var(--pv-text); border-radius: 8px;
+                   padding: 6px 12px; font-weight: 600; cursor: pointer; flex: none; }
+  .task .title { font-weight: 700; font-size: 16px; margin-top: 6px; }
+  .task .fromto { font-size: 13px; color: var(--muted); margin-top: 2px; }
+  .pill.open { background: var(--progress-bg); color: var(--progress-text); }
+  .pill.done { background: var(--resolved-bg); color: var(--resolved-text); }
+  .replies { margin-top: 8px; font-size: 13px; border-left: 3px solid var(--line); padding-left: 8px; }
+  .replies div { margin: 3px 0; white-space: pre-wrap; word-break: break-word; }
+  .newtask { margin-bottom: 12px; }
+  /* No open tasks: centred card with a large add button. */
+  .emptytasks { text-align: center; padding: 22px 16px; }
+  .emptytasks .big { font-size: 34px; line-height: 1; margin-bottom: 6px; }
+  .emptytasks > b { font-size: 16px; }
+  .emptytasks .hint { color: var(--muted); font-size: 13.5px; margin: 6px auto 0; max-width: 360px; }
+  .emptytasks .save { max-width: 320px; margin: 14px auto 4px; display: block; }
+  /* Small "+ New task" / "+ Verbal task" button at the right end of the first heading. */
+  .group .addbtn { margin-left: auto; border: 1px solid var(--pv); background: var(--card); color: var(--pv); border-radius: 999px;
+                   padding: 4px 12px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; cursor: pointer; }
+  .suggs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+  .sugg { border: 1px dashed var(--pv); background: transparent; color: var(--pv); border-radius: 999px; padding: 4px 10px;
+          font-size: 12.5px; cursor: pointer; }
+  .sugg.on { background: var(--pv); color: var(--pv-text); border-style: solid; }
+  .credit { max-width: 720px; margin: 0 auto; padding: 0 16px 20px; text-align: right;
+            font-size: 12px; color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <div class="hdr-btns">
+    <button class="refresh iconbtn" id="btnSettings" type="button" title="Settings" aria-label="Settings" hidden>⚙</button>
+    <button class="refresh iconbtn" id="btnProfile" type="button" title="My profile" aria-label="My profile" hidden>👤</button>
+    <button class="refresh" id="refresh" type="button">Refresh</button>
+  </div>
+  <h1>SWH Office Desk</h1>
+  <div class="org">Suhrawardy Hall, BUET, Dhaka 1000</div>
+  <div class="sub" id="sub">Loading…</div>
+</header>
+<div class="bar" id="bar" hidden>
+  <div class="whoami" id="whoami"></div>
+  <input class="search" id="q" type="search" placeholder="Search ID, name, email, category, room, description or task">
+  <div class="chips" id="chips"></div>
+</div>
+<div class="install" id="install" hidden>
+  <span class="install-text"></span>
+  <button class="install-btn" type="button" hidden>Install</button>
+  <button class="install-close" type="button" aria-label="Close">×</button>
+</div>
+<main id="list"><div class="empty">Loading…</div></main>
+<footer class="credit"><button class="linkbtn" id="forget" type="button">Sign out</button> · Developed by Dr Nazrul Islam</footer>
+<div class="toast" id="toast"></div>
+
+<script src="config.js"></script>
+<script src="api.js"></script>
+<script>
+  // ---- Sign-in: one code per person/role, kept on this phone only ----
+  function ls(k, v) {
+    try { if (v === undefined) return localStorage.getItem(k) || ''; if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); }
+    catch (e) {}
+    return '';
+  }
+  // Phones signed in to the earlier Supervisor Desk keep working without a new sign-in.
+  // Sign-in is now user name + code: older saved codes are dropped (sign in again once).
+  if (!ls('swhDeskName') && ls('swhSupervisorName')) { ls('swhDeskName', ls('swhSupervisorName')); }
+  ['swhSupervisorKey', 'swhProvostCode', 'swhProvostRole', 'swhSupervisorCode', 'swhDeskCode'].forEach(function (k) { ls(k, ''); });
+  if (/k=/.test(location.hash || '')) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
+
+  var CODE = ls('swhDeskLogin');   // "user name:code", sent with every request
+  var NAME = ls('swhDeskName');
+  var ME = null;                 // {role, label, canStatus, canComment, seesRequisitions, assignTargets, taskTargets}
+  var LABELS = {};
+  var SUGGEST = [];              // [{label, email}] saved in Script Properties, offered under "Also email"
+  var STATUSES = ['Received', 'In Progress', 'Resolved'];
+  var all = [], tasks = [];
+  var filter = '';
+  var openPanel = null;          // 'status:ID' | 'comment:ID' | 'assign:ID' | 'reply:TASK' | 'newtask'
+  var picked = {};
+
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function(c) {
+      return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];
+    });
+  }
+  function toast(text) {
+    var t = $('toast'); t.textContent = text; t.classList.add('show');
+    clearTimeout(toast.timer); toast.timer = setTimeout(function() { t.classList.remove('show'); }, 8000);
+  }
+  function label(role) { return LABELS[role] || role; }
+  function statusClass(s) { return s === 'In Progress' ? 'progress' : s === 'Resolved' ? 'resolved' : 'received'; }
+  function isAp(role) { return /^ap-/.test(role); }
+
+  // ---- Age rules (from Script Properties SWH_OVERDUE_DAYS, SWH_NOT_STARTED_DAYS) ----
+  var OVERDUE_DAYS = 7, STALE_RECEIVED_DAYS = 3, TASK_KEEP_DAYS = 90;
+  function ageGroup(r) {
+    var d = typeof r.daysOpen === 'number' ? r.daysOpen : NaN;
+    if (r.status === 'Resolved' || isNaN(d)) return 'other';
+    if (d >= OVERDUE_DAYS) return 'overdue';
+    if (r.status === 'Received' && d >= STALE_RECEIVED_DAYS) return 'stale';
+    return 'other';
+  }
+
+  // ---- Desk notices on a card ----
+  function notices(r) { return (r.desk && r.desk.notices) || []; }
+  function assigned(r) { return (r.desk && r.desk.assigned) || []; }
+  function forwardedTo(r) { return (r.desk && r.desk.forwardedTo) || []; }
+  // Work shared by the Supervisor and the UDA has two parts; it is Resolved / Done only when both are.
+  function sharedParts(roles) { return roles && roles.indexOf('supervisor') >= 0 && roles.indexOf('uda') >= 0 ? ['supervisor', 'uda'] : null; }
+  function cardShared(r) { return assigned(r).indexOf('uda') >= 0 || forwardedTo(r).indexOf('uda') >= 0; }
+  function isTaskPart(t) { var s = sharedParts(t.to); return !!s && s.indexOf(ME.role) >= 0 && t.from !== ME.role && ME.role !== 'provost'; }
+  // "Partly resolved / done by …, waiting for …" line, or '' when nothing is partly done.
+  function partsLine(parts, word) {
+    var done = ['supervisor', 'uda'].filter(function(p) { return parts && parts[p]; });
+    if (!done.length || done.length === 2) return '';
+    var waiting = done[0] === 'supervisor' ? 'uda' : 'supervisor';
+    return '<div class="partbox">◐ <b>Partly ' + word + '</b> by the ' + esc(label(done[0])) +
+      (parts[done[0]].name ? ' (' + esc(parts[done[0]].name) + ')' : '') + ' · ' + esc(parts[done[0]].at) +
+      ' — waiting for the ' + esc(label(waiting)) + '</div>';
+  }
+  function unseenForMe(r) {
+    if (!ME || r.status === 'Resolved') return [];
+    return notices(r).filter(function(n) { return n.to.indexOf(ME.role) >= 0 && !n.seen[ME.role]; });
+  }
+  // The assigned tab: open requisitions the Provost / an AP assigned to me. For the Provost
+  // ("Assigned"): every open requisition assigned to anyone. (Comments only highlight the card.)
+  function isMine(r) {
+    if (r.status === 'Resolved') return false;
+    if (ME.role === 'provost') return assigned(r).length > 0;
+    return assigned(r).indexOf(ME.role) >= 0;
+  }
+  // Tasks
+  function taskUnseenForMe(t) { return t.to.indexOf(ME.role) >= 0 && !t.seen[ME.role]; }
+  function taskForMe(t) { return t.to.indexOf(ME.role) >= 0 || t.from === ME.role || ME.role === 'provost'; }
+  function taskOpenForMe(t) { return t.status !== 'Done' && taskForMe(t); }
+  function taskDoneForMe(t) { return t.status === 'Done' && taskForMe(t); }
+  // Delay rules for tasks, the same days as requisitions: red = not Done after OVERDUE_DAYS;
+  // amber = nobody it is for has replied after STALE_RECEIVED_DAYS.
+  function taskAge(t) {
+    var d = typeof t.daysOpen === 'number' ? t.daysOpen : NaN;
+    if (t.status === 'Done' || isNaN(d)) return 'other';
+    if (d >= OVERDUE_DAYS) return 'overdue';
+    if (!t.started && d >= STALE_RECEIVED_DAYS) return 'stale';
+    return 'other';
+  }
+  function delayedTasks() { return tasks.filter(function(t) { return taskOpenForMe(t) && taskAge(t) !== 'other'; }); }
+
+  // ---- Tabs (chips) ----
+  // Every open requisition is in exactly one of: On Track (Received or In Progress, not delayed) or
+  // Delayed (Overdue or Not started). On Track has a second row: Received, In Progress (tap again to
+  // see both). Staff: On Track, Delayed, Assigned, Office; the Provost: Delayed, On Track, Assigned, Office.
+  // "Assigned" lists what was assigned to me (Provost: to anyone). Comments do not put a card there:
+  // they are highlighted in the card's history. "Office" = office tasks. Resolved and Tasks Done sit
+  // at the end as small, low-key tabs. My profile (👤) and Settings (⚙, Provost) are buttons at the top right.
+  var TASKS_NAME = 'Office Tasks', TASKS_TAB = 'Office', OPEN_NAME = 'On Track';   // short tab names fit one row on a phone
+  var OPEN_SUBS = [['Received', 'Received'], ['In Progress', 'In Progress']];
+  function inOpen(f) { return f === 'open' || OPEN_SUBS.some(function(s) { return s[0] === f; }); }
+  function mineName() {
+    return 'Assigned';
+  }
+  function chipList() {          // main tabs
+    if (!ME) return [];
+    var c = [];
+    if (ME.seesRequisitions) {
+      c = ME.role === 'provost' ? [['delayed', 'Delayed'], ['open', OPEN_NAME]] : [['open', OPEN_NAME], ['delayed', 'Delayed']];
+      // A view of cards that are also in On Track or Delayed (not extra ones). Not on the General desk.
+      if (!ME.viewOnly) c.push(['mine', mineName()]);
+    }
+    if (ME.canTasks) c.push(['tasks', TASKS_TAB]);
+    return c;
+  }
+  function minorList() {         // low-key tabs at the end
+    if (!ME) return [];
+    var c = [];
+    if (ME.seesRequisitions) c.push(['Resolved', 'Resolved']);
+    if (ME.canTasks) c.push(['tasksdone', 'Tasks Done']);
+    return c;
+  }
+  function validFilters() {
+    return chipList().concat(minorList()).map(function(c) { return c[0]; })
+      .concat(ME && ME.seesRequisitions ? OPEN_SUBS.map(function(s) { return s[0]; }).concat(['mine', 'new']) : []);
+  }
+  // Cards listed under "New for you" stay in that list after they are marked seen (until you leave it).
+  var newShown = {};
+  function defaultFilter() { return !ME || !ME.seesRequisitions ? 'tasks' : ME.role === 'provost' ? 'delayed' : 'open'; }
+  function onTrack(r) { return r.status !== 'Resolved' && ageGroup(r) === 'other'; }
+  function isUrgent(r) { return r.urgency === 'Urgent' || !!(r.desk && r.desk.urgent); }
+  function countFor(f) {
+    if (f === 'open') return all.filter(onTrack).length;
+    if (f === 'delayed') return all.filter(function(r) { return ageGroup(r) !== 'other'; }).length + delayedTasks().length;
+    if (f === 'mine') return all.filter(isMine).length;
+    if (f === 'tasks') return tasks.filter(taskOpenForMe).length;
+    if (f === 'tasksdone') return tasks.filter(taskDoneForMe).length;
+    if (f === 'Resolved') return all.filter(function(r) { return r.status === 'Resolved'; }).length;
+    return all.filter(function(r) { return onTrack(r) && r.status === f; }).length;   // Received / In Progress
+  }
+  function chipHtml(c, on, extra) {
+    return '<button class="chip' + (extra || '') + (on ? ' on' : '') + '" data-f="' + esc(c[0]) + '" type="button">' + esc(c[1]) +
+      '<span class="n">' + countFor(c[0]) + '</span></button>';
+  }
+  function drawChips() {
+    var html = chipList().map(function(c) {
+      var on = c[0] === 'open' ? inOpen(filter) : c[0] === filter;
+      return chipHtml(c, on, c[0] === 'delayed' || c[0] === 'tasks' || c[0] === 'mine' ? ' pvchip' : '');
+    }).join('');
+    html = '<div class="mainrow">' + html + '</div>';      // main tabs: always one row
+    // One shared second row: On Track's Received / In Progress on the left (tapping the chosen one again
+    // shows both), the small tabs (Resolved, Tasks Done) on the right, so no line is wasted on a phone.
+    var minor = minorList();
+    var subs = inOpen(filter) ? '<span class="subchips">' + OPEN_SUBS.map(function(s) {
+      return chipHtml(s[0] === filter ? ['open', s[1]] : s, s[0] === filter, ' sub');
+    }).join('') + '</span>' : '';
+    var minors = minor.length ? '<span class="minors">' + minor.map(function(c) { return chipHtml(c, c[0] === filter, ' minor'); }).join('') + '</span>' : '';
+    if (subs || minors) html += '<div class="chiprow2">' + subs + minors + '</div>';
+    $('chips').innerHTML = html;
+    // The count on a chosen sub chip is for that status, not for On Track.
+    Array.prototype.forEach.call($('chips').querySelectorAll('.chip.sub.on .n'), function(n) { n.textContent = countFor(filter); });
+  }
+  function matches(r) {
+    if (filter === 'open') return onTrack(r);
+    if (filter === 'delayed') return ageGroup(r) !== 'other';
+    if (filter === 'mine') return isMine(r);
+    if (filter === 'new') return unseenForMe(r).length > 0 || newShown[r.id];
+    if (filter === 'Resolved') return r.status === 'Resolved';
+    return onTrack(r) && r.status === filter;
+  }
+  // Urgent first (marked Urgent by the Provost, then urgent from the student), otherwise as listed.
+  function urgentFirst(list) {
+    var rank = function(r) { return r.desk && r.desk.urgent ? 0 : r.urgency === 'Urgent' ? 1 : 2; };
+    return list.map(function(r, i) { return [r, i]; })
+      .sort(function(a, b) { return rank(a[0]) - rank(b[0]) || a[1] - b[1]; }).map(function(x) { return x[0]; });
+  }
+
+  // ---- Requisition card ----
+  function checks(name, targets) {
+    return '<div class="checks">' + targets.map(function(t) {
+      return '<label><input type="checkbox" name="' + esc(name) + '" value="' + esc(t.role) + '"> ' + esc(t.label) + '</label>';
+    }).join('') + '</div>';
+  }
+  // "Also email": a dropdown of AP (Maintenance), AP (Union), AP (Mess), UDA (addresses from Script
+  // Properties), plus a box for any other address.
+  function alsoEmail(inputId, hint) {
+    if (!ME.canEmail) return '<input type="hidden" id="' + esc(inputId) + '" value="">';   // only the Provost can email
+    var opts = SUGGEST.map(function(s) {
+      return s.email ? '<option value="' + esc(s.email) + '">' + esc(s.label) + ' · ' + esc(s.email) + '</option>'
+        : '<option value="" disabled>' + esc(s.label) + ' · email not set</option>';
+    }).join('');
+    return '<label for="' + esc(inputId) + '">Also email (optional' + (hint ? ', ' + esc(hint) : '') + ')</label>' +
+      (opts ? '<select class="who emailpick" data-for="' + esc(inputId) + '"><option value="">＋ Add email of…</option>' + opts + '</select>' : '') +
+      '<input class="who" id="' + esc(inputId) + '" type="text" inputmode="email" autocomplete="off" placeholder="name@buet.ac.bd, …">';
+  }
+  function addEmail(sel) {
+    var inp = $(sel.getAttribute('data-for')), add = sel.value.split(/[,;\s]+/).filter(Boolean);
+    var list = inp.value.split(/[,;\s]+/).map(function(x) { return x.trim(); }).filter(Boolean);
+    var low = list.map(function(x) { return x.toLowerCase(); });
+    add.forEach(function(em) { if (low.indexOf(em.toLowerCase()) < 0) list.push(em); });
+    inp.value = list.join(', ');
+    sel.value = '';
+  }
+
+  function seenLine(n) {
+    return n.to.map(function(role) {
+      var s = n.seen[role];
+      return esc(label(role)) + ': ' + (s ? (s.resolved ? '<span class="ok">resolved</span>' :
+        '<span class="ok">seen ' + esc(s.at) + (s.name ? ' (' + esc(s.name) + ')' : '') + '</span>') : '<span class="wait">not seen yet</span>');
+    }).join(' · ');
+  }
+  // History (the "Admin update" log the student also sees): folded to the latest entry, with "History (n) ▾" to
+  // open it all. Comments by the Provost / APs are highlighted.
+  var openHist = {};
+  function historyEntries(text) {
+    var out = [];
+    String(text || '').split('\n').forEach(function(line) {
+      if (!line.trim()) return;
+      if (/^\d{4}-\d{2}-\d{2}|^just now/.test(line) || !out.length) out.push(line); else out[out.length - 1] += '\n' + line;
+    });
+    return out;
+  }
+  function historyHtml(r) {
+    var all = historyEntries(r.adminUpdate);
+    if (!all.length) return '';
+    // Folded: the latest Provost / AP comment (if any) and the latest entry, in order; open: everything.
+    var open = !!openHist[r.id], shown = all;
+    if (!open) {
+      var lastCmt = -1; all.forEach(function(e, i) { if (/ comment: /.test(e)) lastCmt = i; });
+      shown = all.filter(function(e, i) { return i === all.length - 1 || i === lastCmt; });
+    }
+    return '<div class="note">' + shown.map(function(e) {
+      return '<div class="h' + (/ comment: /.test(e) ? ' hcmt' : '') + '">' + esc(e) + '</div>';
+    }).join('') +
+      (all.length > shown.length || open ? '<button type="button" class="histbtn" data-act="hist">' +
+        (open ? 'Hide history ▴' : 'History (' + all.length + ') ▾') + '</button>' : '') + '</div>';
+  }
+  function card(r) {
+    var days = r.status === 'Resolved' || r.daysOpen === '' ? '' :
+      (r.daysOpen === 0 ? 'Today' : r.daysOpen + (r.daysOpen === 1 ? ' day' : ' days'));
+    // Compact contact line: name · ID · Room · phone (tap to call) with the ✉ icon right beside it (tap to write).
+    var phoneMail = [
+      r.phone ? '<a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, '')) + '">📞 ' + esc(r.phone) + '</a>' : '',
+      r.email ? '<a class="mailicon" href="mailto:' + esc(r.email) + '?subject=' + encodeURIComponent('Suhrawardy Hall requisition ' + r.id) +
+        '" title="Email ' + esc(r.email) + '" aria-label="Email ' + esc(r.email) + '">✉</a>' : ''
+    ].filter(Boolean).join(' ');
+    var contact = [
+      r.name ? '👤 ' + esc(r.name) : '',
+      r.studentId ? 'ID ' + esc(r.studentId) : '',
+      r.room ? 'Room ' + esc(r.room) : '',
+      phoneMail ? '<span class="nowrap">' + phoneMail + '</span>' : ''
+    ].filter(Boolean).join(' · ');
+    var mine = unseenForMe(r);
+    var pvUrgent = !!(r.desk && r.desk.urgent) && r.status !== 'Resolved';
+    var html = '<div class="card ' + ageGroup(r) + (pvUrgent ? ' pvurgent' : '') + '" data-id="' + esc(r.id) + '"' + (mine.length ? ' data-unseen="1"' : '') + '>' +
+      '<div class="top"><span class="id">' + esc(r.id) + '</span>' +
+      '<span class="pill ' + statusClass(r.status) + '">' + esc(r.status) + '</span>' +
+      (pvUrgent ? '<span class="pill pvurgent">Urgent · Provost</span>' : r.urgency === 'Urgent' ? '<span class="pill urgent">Urgent</span>' : '') +
+      (ageGroup(r) === 'overdue' ? '<span class="pill flag-overdue">Overdue</span>' :
+       ageGroup(r) === 'stale' ? '<span class="pill flag-stale">Not started</span>' : '') +
+      (mine.length ? '<span class="pill pv">New for you</span>' : '') +
+      (pending['r:' + r.id] ? '<span class="pill saving">Saving…</span>' : '') +
+      // Assigned / forwarded tags on the same row (they wrap on a narrow phone).
+      (assigned(r).length ? '<span class="pill tag">Assigned: ' + esc(assigned(r).map(label).join(', ')) + '</span>' : '') +
+      (forwardedTo(r).length ? '<span class="pill tag">↪ Forwarded to ' + esc(forwardedTo(r).map(label).join(', ')) + '</span>' : '') +
+      '<span class="days">' + esc(days) + '</span></div>' +
+      // The problem: category · location, then the description.
+      '<div class="cat">' + esc(r.category || 'No category') + (r.location ? ' <span class="loc">· ' + esc(r.location) + '</span>' : '') + '</div>' +
+      '<div class="desc">' + esc(r.description) + '</div>' +
+      (contact ? '<div class="contact">' + contact + '</div>' : '') +
+      '<div class="meta">Submitted ' + esc(r.submitted) + '</div>' +
+      historyHtml(r) +
+      (r.status !== 'Resolved' ? partsLine(r.desk && r.desk.resolvedParts, 'resolved') : '');
+    // Comments and assignments are not repeated in boxes: they are in the history (comments highlighted),
+    // and "New for you" on the top row marks anything not yet seen.
+    // Who has seen what: the Provost sees all; others see what they sent.
+    var log = notices(r).filter(function(n) { return ME.role === 'provost' || n.by === ME.role; });
+    if (log.length) {
+      html += '<div class="log">' + log.map(function(n) {
+        return '<div>' + esc(n.at) + ' · ' + (n.type === 'assign' ? 'Assigned' : n.type === 'forward' ? 'Forwarded' : 'Comment') + ' by ' + esc(label(n.by)) +
+          ' → ' + seenLine(n) + '</div>';
+      }).join('') + '</div>';
+    }
+    // Actions
+    var id = r.id;
+    if (openPanel === 'status:' + id) {
+      var chosen = picked[id] || r.status;
+      html += '<div class="panel"><label>Status</label><div class="statuses">' +
+        STATUSES.map(function(s) {
+          return '<button type="button" class="sbtn' + (s === chosen ? ' on' : '') + '" data-act="pick" data-s="' + esc(s) + '">' + esc(s) + '</button>';
+        }).join('') + '</div>' +
+        ((ME.role === 'supervisor' || ME.role === 'uda') && cardShared(r) ?
+          '<div class="hint" style="font-size:13px;color:var(--muted);margin-top:6px">Shared by the Supervisor and the UDA: it becomes ' +
+          '<b>Resolved</b> when both of you choose Resolved. Until then it shows as partly resolved.</div>' : '') +
+        '<label for="note-' + esc(id) + '">Note for the resident (optional)</label>' +
+        '<textarea id="note-' + esc(id) + '" placeholder="e.g. Electrician will visit tomorrow"></textarea>' +
+        '<button type="button" class="save" data-act="save">Save</button>' +
+        '<button type="button" class="save alt" data-act="cancel-status">Cancel</button><div class="msg" id="msg-' + esc(id) + '"></div></div>';
+    } else if (openPanel === 'comment:' + id) {
+      html += '<div class="panel"><label for="c-' + esc(id) + '">Comment (emailed to the student and the Supervisor)</label>' +
+        '<textarea id="c-' + esc(id) + '" placeholder="e.g. Please complete this by tomorrow."></textarea>' +
+        '<button type="button" class="save pvs" data-act="comment">Send comment</button>' +
+        '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="msg-' + esc(id) + '"></div></div>';
+    } else if (openPanel === 'assign:' + id) {
+      var share = ME.role === 'supervisor' || ME.role === 'uda';
+      var fwdTo = share ? ME.assignTargets[0] : null;
+      html += '<div class="panel">' + (share ?
+          '<label>Forward this requisition to the ' + esc(fwdTo.label) + '. The student is emailed that it was forwarded; ' +
+          'the status stays <b>' + esc(r.status) + '</b>.</label>' +
+          '<input type="checkbox" name="as-' + esc(id) + '" value="' + esc(fwdTo.role) + '" checked hidden>' :
+          '<label>Assign to (the Supervisor is emailed if assigned; the student is not)</label>' + checks('as-' + id, ME.assignTargets) +
+          (ME.role === 'provost' ? '<div class="checks" style="margin-top:8px"><label><input type="checkbox" id="urg-' + esc(id) + '"' +
+            (r.desk && r.desk.urgent ? ' checked' : '') + '> <b>Urgent</b>&nbsp;(red card, tagged Urgent, shown first)</label></div>' : '')) +
+        '<label for="an-' + esc(id) + '">' + (share ? 'Note for the ' + esc(fwdTo.label) + ' (not sent to the student)' : 'Instruction') + ' (optional)</label>' +
+        '<textarea id="an-' + esc(id) + '" placeholder="' + (share ? 'e.g. Please arrange payment for this.' : 'e.g. Please look into this and report to me.') + '"></textarea>' +
+        '<button type="button" class="save pvs" data-act="assign">' + esc(ME.assignLabel) + '</button>' +
+        '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="msg-' + esc(id) + '"></div></div>';
+    } else if (ME.role === 'provost') {
+      // The Provost mostly comments: Comment is the button; Update status and Assign are small links.
+      if (r.status !== 'Resolved') html += '<div class="btnrow"><button type="button" class="toggle pvt" data-act="open-comment">Comment</button></div>';
+      html += '<div class="smallacts">' +
+        '<button type="button" data-act="open-status">' + (r.status === 'Resolved' ? 'Reopen or add note' : 'Update status') + '</button>' +
+        (r.status !== 'Resolved' && ME.assignTargets.length ? '<button type="button" class="pvl" data-act="open-assign">' + esc(ME.assignLabel) + '</button>' : '') +
+        '</div>';
+    } else {
+      var btns = [];
+      if (ME.canStatus) btns.push('<button type="button" class="toggle" data-act="open-status">' +
+        (r.status === 'Resolved' ? 'Reopen or add note' : 'Update status') + '</button>');
+      if (ME.canComment && r.status !== 'Resolved') btns.push('<button type="button" class="toggle pvt" data-act="open-comment">Comment</button>');
+      var fwd = ME.role === 'supervisor' || ME.role === 'uda';
+      if (ME.assignTargets.length && !fwd && r.status !== 'Resolved')
+        btns.push('<button type="button" class="toggle pvt" data-act="open-assign">' + esc(ME.assignLabel) + '</button>');
+      if (btns.length) html += '<div class="btnrow">' + btns.join('') + '</div>';
+      // Forwarding is rarely needed: a small link, not a big button.
+      var alreadyThere = ME.role === 'supervisor' && (assigned(r).indexOf('uda') >= 0 || forwardedTo(r).indexOf('uda') >= 0);
+      if (fwd && ME.assignTargets.length && r.status !== 'Resolved' && !alreadyThere)
+        html += '<div class="fwdlink">Needs the ' + esc(ME.assignTargets[0].label) + '? <button type="button" data-act="open-assign">↪ ' +
+          esc(ME.assignLabel) + '</button></div>';
+    }
+    return html + '</div>';
+  }
+
+  // ---- Task card ----
+  function taskCard(t) {
+    var toMe = t.to.indexOf(ME.role) >= 0;
+    var giver = t.from === ME.role || ME.role === 'provost';
+    var age = taskAge(t);
+    var tdays = t.status === 'Done' || t.daysOpen === '' || t.daysOpen == null ? '' :
+      ' · ' + (t.daysOpen === 0 ? 'today' : t.daysOpen + (t.daysOpen === 1 ? ' day' : ' days'));
+    var html = '<div class="card task ' + age + '" data-task="' + esc(t.id) + '"' + (toMe && !t.seen[ME.role] ? ' data-unseen="1"' : '') + '>' +
+      '<div class="top"><span class="id">' + esc(t.id) + '</span>' +
+      '<span class="pill ' + (t.status === 'Done' ? 'done' : 'open') + '">' + esc(t.status) + '</span>' +
+      (age === 'overdue' ? '<span class="pill flag-overdue">Overdue</span>' : age === 'stale' ? '<span class="pill flag-stale">Not started</span>' : '') +
+      (toMe && !t.seen[ME.role] ? '<span class="pill pv">New for you</span>' : '') +
+      (pending['t:' + t.id] ? '<span class="pill saving">Saving…</span>' : '') +
+      '<span class="days">' + esc(t.created + tdays) + '</span></div>' +
+      '<div class="title">' + esc(t.title) + '</div>' +
+      (t.verbal ? '<div class="fromto"><span class="pill tag">Verbal order</span> from the ' + esc(t.orderedByLabel || label(t.orderedBy)) +
+          ' · added by ' + esc(t.fromLabel) + (t.fromName ? ' (' + esc(t.fromName) + ')' : '') + '</div>' :
+        '<div class="fromto">From ' + esc(t.fromLabel) + (t.fromName ? ' (' + esc(t.fromName) + ')' : '') + ' → ' +
+        t.to.map(function(r) { return '<span class="pill tag">' + esc(label(r)) + '</span>'; }).join(' ') + '</div>') +
+      (t.forwards && t.forwards.length ? '<div class="top" style="margin-top:6px">' + t.forwards.map(function(f) {
+        return '<span class="pill tag">↪ Forwarded: ' + esc(label(f.by)) + ' → ' + esc(label(f.to)) + '</span>';
+      }).join(' ') + '</div>' : '') +
+      (t.details ? '<div class="desc">' + esc(t.details) + '</div>' : '') +
+      (t.status !== 'Done' && sharedParts(t.to) ? partsLine(t.doneParts, 'done') : '');
+    var myPartDone = isTaskPart(t) && t.doneParts && t.doneParts[ME.role];
+    if ((giver || ME.role === 'provost') && !t.verbal) {
+      html += '<div class="log"><div>' + t.to.map(function(role) {
+        var s = t.seen[role];
+        return esc(label(role)) + ': ' + (s ? '<span class="ok">seen ' + esc(s.at) + (s.name ? ' (' + esc(s.name) + ')' : '') + '</span>' :
+          '<span class="wait">not seen yet</span>');
+      }).join(' · ') + '</div></div>';
+    }
+    if (t.replies.length) {
+      html += '<div class="replies">' + t.replies.map(function(x) {
+        return '<div><b>' + esc(label(x.by)) + (x.byName ? ' (' + esc(x.byName) + ')' : '') + '</b> · ' + esc(x.at) + ': ' +
+          (x.done ? '✅ ' : x.part ? '◐ ' : x.reopen ? '↩ ' : x.forward ? '↪ ' : '') + esc(x.text) + '</div>';
+      }).join('') + '</div>';
+    }
+    if (openPanel === 'reply:' + t.id) {
+      html += '<div class="panel"><label for="r-' + esc(t.id) + '">Reply</label>' +
+        '<textarea id="r-' + esc(t.id) + '" placeholder="Your reply (optional when marking done)"></textarea>' +
+        '<button type="button" class="save pvs" data-act="task-reply">Send reply</button>' +
+        (t.status !== 'Done' ? (myPartDone ? '' : '<button type="button" class="save" data-act="task-done">' +
+          (isTaskPart(t) ? 'Reply and mark my part done' : 'Reply and mark done') + '</button>') :
+          (giver ? '<button type="button" class="save alt" data-act="task-reopen">Reopen</button>' : '')) +
+        '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="tmsg-' + esc(t.id) + '"></div></div>';
+    } else if (openPanel === 'fwd:' + t.id) {
+      html += '<div class="panel"><label for="f-' + esc(t.id) + '">Forward to the ' + esc(label(ME.forwardTo)) +
+        ' (shown in their desk; no email). Note (optional)</label>' +
+        '<textarea id="f-' + esc(t.id) + '" placeholder="e.g. Please handle the payment part."></textarea>' +
+        '<button type="button" class="save pvs" data-act="task-forward">Forward</button>' +
+        '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="tmsg-' + esc(t.id) + '"></div></div>';
+    } else if (toMe || giver) {
+      var canFwd = toMe && ME.forwardTo && t.to.indexOf(ME.forwardTo) < 0;
+      html += '<div class="btnrow"><button type="button" class="toggle" data-act="open-reply">' +
+        (t.status === 'Done' ? (giver ? 'Reply or reopen' : 'Reply') : myPartDone ? 'Reply' : 'Reply or mark done') + '</button></div>' +
+        (canFwd ? '<div class="fwdlink">Needs the ' + esc(label(ME.forwardTo)) + '? <button type="button" data-act="open-fwd">↪ Forward to ' +
+          esc(label(ME.forwardTo)) + '</button></div>' : '');
+    }
+    return html + '</div>';
+  }
+
+  // Supervisor / UDA: log a task the Provost or an AP gave by word of mouth. It stays until they mark it done.
+  function verbalForm() {
+    if (openPanel !== 'newtask') return '';           // the small "+ Verbal task" button sits on the first heading
+    return '<div class="card newtask"><b>Task given verbally</b> (by the Provost or an Assistant Provost; it stays here until you mark it done; no email)' +
+      '<label for="vt-by">Ordered by</label><select class="who" id="vt-by"><option value="">Choose…</option>' +
+      ME.verbalFrom.map(function(o) { return '<option value="' + esc(o.role) + '">' + esc(o.label) + '</option>'; }).join('') + '</select>' +
+      '<label for="nt-title">Task</label><input class="who" id="nt-title" maxlength="150" placeholder="e.g. Repaint the common room door">' +
+      '<label for="nt-details">Details (optional)</label><textarea id="nt-details"></textarea>' +
+      '<button type="button" class="save pvs" data-act="task-log">Save task</button>' +
+      '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="ntmsg"></div></div>';
+  }
+  // Small add button at the right end of the first heading (not a full-width button in the middle).
+  function newTaskButton() {
+    if (openPanel === 'newtask') return '';
+    var verbal = ME.verbalFrom && ME.verbalFrom.length;
+    if (!verbal && !ME.taskTargets.length) return '';
+    return '<button type="button" class="addbtn" data-act="open-newtask" title="' +
+      (verbal ? 'Add a task the Provost or an AP gave you verbally' : 'Give a new office task') + '">' +
+      (verbal ? '+ Verbal task' : '+ New task') + '</button>';
+  }
+  // No open tasks: a friendly card with a large add button (instead of the small one on a heading).
+  function emptyTasks(q, addBtn) {
+    if (q) return '<div class="empty">No tasks match.</div>';
+    var done = '<div class="hint">Done tasks are under <b>Tasks Done</b>.</div>';
+    if (!addBtn) return '<div class="card emptytasks"><div class="big">📋</div><b>No open tasks</b>' + done + '</div>';
+    var verbal = ME.verbalFrom && ME.verbalFrom.length;
+    return '<div class="card emptytasks"><div class="big">📋</div><b>No open tasks</b>' +
+      '<div class="hint">' + (verbal ? 'Did the Provost or an Assistant Provost give you a task in person or by phone? Add it here so it is not forgotten.'
+        : 'Give a task to ' + (ME.role === 'provost' ? 'an Assistant Provost, ' : '') + 'the Supervisor, the UDA or office staff.') + '</div>' +
+      '<button type="button" class="save pvs" data-act="open-newtask">' + (verbal ? '+ Add a task given verbally' : '+ New task') + '</button>' +
+      done + '</div>';
+  }
+  function newTaskForm() {
+    if (ME.verbalFrom && ME.verbalFrom.length) return verbalForm();
+    if (!ME.taskTargets.length) return '';
+    if (openPanel !== 'newtask') return '';           // the small "+ New task" button sits on the first heading
+    return '<div class="card newtask"><b>New office task</b> (not about a students\' requisition; ' +
+      (ME.canEmail ? 'emailed only to addresses you pick under Also email)' : 'shown in their desk; no email)') +
+      // Tick boxes for everyone, Supervisor and UDA included (tick both for both).
+      '<label>For</label>' + checks('nt', ME.taskTargets) +
+      '<label for="nt-title">Title</label><input class="who" id="nt-title" maxlength="150" placeholder="e.g. Check the water tank on the roof">' +
+      '<label for="nt-details">Details (optional)</label><textarea id="nt-details"></textarea>' +
+      alsoEmail('nt-email', 'nobody is emailed unless picked here') +
+      '<button type="button" class="save pvs" data-act="task-create">Send task</button>' +
+      '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="ntmsg"></div></div></div>';
+  }
+
+  // ---- My profile (everyone except the shared General Supervisor's Desk) ----
+  function profileView() {
+    var p = ME.profile || {};
+    var missing = !p.name || !p.phone;
+    return '<div class="card"><b>My profile</b> (' + esc(ME.label) + ')' +
+      (missing ? '<div class="banner" style="margin:8px 0">✏️ <span>Please set your <b>name</b> and <b>phone number</b> first.</span></div>' : '') +
+      '<p class="hint" style="font-size:13px;color:var(--muted)">Your name is shown with what you do in the desk.' +
+      (ME.role === 'provost' ? ' Everyone\'s names and phone numbers are under ⚙ Settings → People.' : ' The Provost can see your phone number' +
+      (ME.hasEmail ? ' and email. ' + (ME.role === 'supervisor' ? 'Emails about students\' requisitions come to this address.' :
+        'The Provost may pick this address to email you about an office task.') : '.')) + '</p>' +
+      '<label for="me-name">Name</label><input class="who" id="me-name" autocomplete="name" maxlength="60" value="' + esc(p.name || '') + '" placeholder="Your full name">' +
+      '<label for="me-phone">Phone number</label><input class="who" id="me-phone" type="tel" inputmode="tel" autocomplete="tel" value="' + esc(p.phone || '') + '" placeholder="01712345678">' +
+      (ME.hasEmail ? '<label for="me-email">Email (one address; you can also sign in with it instead of your user name)</label><input class="who" id="me-email" type="email" inputmode="email" autocomplete="email" value="' + esc(p.email || '') + '" placeholder="name@buet.ac.bd">' : '') +
+      '<button type="button" class="save" data-act="me-save">Save</button><div class="msg" id="me-msg"></div></div>';
+  }
+  function showWho() {
+    $('whoami').innerHTML = 'Signed in as <b>' + esc(ME.label) + '</b> (' + esc(ME.user || '') + ')' + (NAME ? ' — ' + esc(NAME) : '');
+  }
+  function saveProfile(b) {
+    var m = $('me-msg'), name = $('me-name').value.trim(), phone = $('me-phone').value.trim();
+    if (name.length < 2) { m.textContent = 'Please enter your name.'; return; }
+    if (!/^\+?\d{10,15}$/.test(phone.replace(/[\s\-().]/g, ''))) { m.textContent = 'Please enter a valid phone number, e.g. 01712345678.'; return; }
+    // Saved in the background like the cards: the desk opens at once; on failure the profile comes back.
+    var email = ME.hasEmail ? $('me-email').value.trim() : '', tried = { name: name, phone: phone, email: email };
+    var first = !(ME.profile && ME.profile.name && ME.profile.phone);
+    ME.profile = tried; NAME = name; ls('swhDeskName', NAME); showWho();
+    if (first || filter === 'me') filter = defaultFilter();
+    openPanel = null; render(); window.scrollTo(0, 0);
+    swhApi('deskProfileSave', { code: CODE, profileName: name, phone: phone, email: email }).then(function (res) {
+      ME.profile = res.profile; NAME = res.profile.name; ls('swhDeskName', NAME); showWho(); toast(res.message);
+      reloadWaiting = true; reloadIfDue();
+    }, function (err) {
+      var msg = err && err.message || String(err);
+      if (/wrong code|wrong user name|wrong supervisor code|too many wrong codes/i.test(msg)) { failed(err); return; }
+      filter = 'me'; render(); window.scrollTo(0, 0);
+      if ($('me-msg')) $('me-msg').textContent = 'Not saved: ' + msg;
+      toast('Profile not saved: ' + msg);
+    });
+  }
+
+  // ---- Settings (Provost only): saved straight into Script Properties ----
+  var SETTINGS = null, PEOPLE = [], KINDS = {}, NEWCODE = null, settingsLoading = false;
+  function peopleView() {
+    var html = '<div class="card"><b>People</b><p class="hint" style="font-size:13px;color:var(--muted)">Everyone who can sign in. ' +
+      'Each person sets their own name, phone and email under My profile. A new code is shown here once: tell the person, it is not shown again.</p>';
+    if (NEWCODE) html += '<div class="banner" style="margin:8px 0">🔑 <span><b>' + esc(NEWCODE.label) + '</b> — user name <b>' + esc(NEWCODE.user) +
+      '</b>, code <b style="font-size:18px;letter-spacing:2px">' + esc(NEWCODE.code) +
+      '</b>. Tell them now; the code will not be shown again.</span><button type="button" data-act="code-ok">OK</button></div>';
+    html += PEOPLE.map(function(p) {
+      return '<div class="log" style="margin:8px 0;padding:8px 10px">' +
+        '<div><b>' + esc(p.label) + '</b>' + (p.kindName ? ' <span class="pill tag">' + esc(p.kindName) + '</span>' : '') +
+        (p.codeSet ? '' : ' <span class="wait">no code yet</span>') + '</div>' +
+        '<div>User name: <b>' + esc(p.user) + '</b></div>' +
+        (p.hasProfile ? '<div>' + (p.name ? esc(p.name) : '<span class="wait">name not set</span>') + ' · ' +
+          (p.phone ? '<a href="tel:' + esc(p.phone) + '">' + esc(p.phone) + '</a>' : '<span class="wait">phone not set</span>') +
+          (p.hasEmail ? ' · ' + (p.email ? '<a href="mailto:' + esc(p.email) + '">' + esc(p.email) + '</a>' : '<span class="wait">email not set</span>') : '') + '</div>'
+          : '<div>Shared desk: students\' requisitions only (no profile).</div>') +
+        (p.role !== 'provost' ? '<div class="btnrow" style="margin-top:6px">' +
+          '<button type="button" class="toggle" style="width:auto;padding:6px 12px" data-act="user-code" data-role="' + esc(p.role) + '">New code</button>' +
+          (p.extra ? '<button type="button" class="toggle" style="width:auto;padding:6px 12px" data-act="user-remove" data-role="' + esc(p.role) + '">Remove</button>' : '') +
+          '</div>' : '') +
+        '</div>';
+    }).join('');
+    html += '<div class="group" style="margin-top:14px">Add a user</div>' +
+      '<label for="nu-label">Title</label><input class="who" id="nu-label" maxlength="60" placeholder="e.g. Office Assistant, Electrician">' +
+      '<label for="nu-user">User name (optional; made from the title if empty)</label><input class="who" id="nu-user" maxlength="30" ' +
+        'autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="e.g. office-asst">' +
+      '<label for="nu-kind">Can see</label><select class="who" id="nu-kind">' +
+      Object.keys(KINDS).map(function(k) { return '<option value="' + esc(k) + '">' + esc(KINDS[k]) + '</option>'; }).join('') + '</select>' +
+      '<button type="button" class="save pvs" data-act="user-add">Add user and make a 6-digit code</button><div class="msg" id="nu-msg"></div></div>';
+    return html;
+  }
+  function settingsView() {
+    if (!SETTINGS) {
+      if (!settingsLoading) {
+        settingsLoading = true;
+        swhApi('deskSettingsLoad', { code: CODE }).then(function (res) {
+          settingsLoading = false; SETTINGS = res.settings || []; PEOPLE = res.people || []; KINDS = res.kinds || {};
+          if (filter === 'settings') render();
+        }, function (err) { settingsLoading = false; SETTINGS = null; failed(err); });
+      }
+      return '<div class="empty">Loading settings…</div>';
+    }
+    var html = peopleView() + '<div class="card"><b>Settings</b><p class="hint" style="font-size:13px;color:var(--muted)">Only the Provost sees this. ' +
+      'Saving changes the Script Properties at once (the same ones in Apps Script, Project Settings). Empty = the default. Every change is logged in the hidden "Desk Settings Log" tab.</p>';
+    var group = '';
+    SETTINGS.forEach(function(s, i) {
+      if (s.group !== group) { group = s.group; html += '<div class="group" style="margin-top:14px">' + esc(group) + '</div>'; }
+      var id = 'set-' + i, def = s.def ? ' (default ' + s.def + ')' : '';
+      html += '<label for="' + id + '">' + esc(s.label) + esc(s.type === 'code' ? '' : def) + '</label>';
+      if (s.type === 'choice') {
+        html += '<select class="who" id="' + id + '"><option value="">' + esc('Default' + (s.def ? ' (' + s.def + ')' : '')) + '</option>' +
+          s.options.map(function(o) { return '<option' + (o === s.value ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+      } else if (s.type === 'code') {
+        html += '<div style="display:flex;gap:8px;align-items:center"><input class="who" id="' + id + '" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" style="flex:1" placeholder="' +
+          esc(s.isSet ? 'Set. Type 6 digits to change it' : (s.def ? 'Default ' + s.def + '. Type 6 digits to change it' : 'Not set. Type 6 digits')) + '">' +
+          '<button type="button" class="toggle" style="width:auto;flex:0 0 auto;margin:0;padding:6px 12px" data-act="gen-code" data-for="' + id + '">Generate</button></div>';
+      } else {
+        html += '<input class="who" id="' + id + '"' + (s.type === 'number' ? ' type="number" inputmode="numeric" min="' + s.min + '" max="' + s.max + '"' : ' type="text"') +
+          ' autocomplete="off" value="' + esc(s.value || '') + '"' + (s.type === 'emails' ? ' inputmode="email" placeholder="name@…"' : '') +
+          (s.type === 'user' ? ' autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="' + esc(s.def) + '"' : '') + '>';
+      }
+    });
+    return html + '<button type="button" class="save pvs" data-act="settings-save">Save settings</button>' +
+      '<button type="button" class="save alt" data-act="settings-reload">Undo changes</button><div class="msg" id="set-msg"></div></div>';
+  }
+  function saveSettings(b) {
+    var changes = {}, m = $('set-msg');
+    SETTINGS.forEach(function(s, i) {
+      var v = $('set-' + i).value.trim();
+      if (s.type === 'code') { if (v) changes[s.key] = v; }
+      else if (v !== (s.value || '')) changes[s.key] = v;
+    });
+    if (!Object.keys(changes).length) { m.textContent = 'Nothing changed.'; return; }
+    var bad = Object.keys(changes).filter(function(k) { return /_CODE$/.test(k) && !/^\d{6}$/.test(changes[k]); });
+    if (bad.length) { m.textContent = 'Codes must be exactly 6 digits.'; return; }
+    busy(b, 'Saving…'); m.textContent = '';
+    swhApi('deskSettingsSave', { code: CODE, changes: changes, name: NAME }).then(function (res) {
+      // This phone keeps working after the Provost changes their own user name or code.
+      if ('SWH_PROVOST_USER' in changes || changes.SWH_PROVOST_CODE) {
+        var at = CODE.lastIndexOf(':');
+        var u = 'SWH_PROVOST_USER' in changes ? (changes.SWH_PROVOST_USER.toLowerCase() || 'provost') : CODE.slice(0, at);
+        CODE = u + ':' + (changes.SWH_PROVOST_CODE || CODE.slice(at + 1));
+        ls('swhDeskLogin', CODE); ls('swhDeskUser', u);
+      }
+      SETTINGS = null; openPanel = null; toast(res.message); load(true);
+    }, failIn(m, b));
+  }
+  function userAction(act, b) {
+    var role = b.getAttribute('data-role');
+    if (act === 'user-add') {
+      var lbl = $('nu-label').value.trim(), m = $('nu-msg');
+      if (lbl.length < 2) { m.textContent = 'Please give the user a title.'; return; }
+      busy(b, 'Adding…'); m.textContent = '';
+      swhApi('deskUserAdd', { code: CODE, label: lbl, kind: $('nu-kind').value, name: NAME, userName: $('nu-user').value.trim() }).then(function (res) {
+        NEWCODE = { label: res.label, user: res.user, code: res.code }; PEOPLE = res.people; toast(res.message); render(); window.scrollTo(0, 0);
+      }, failIn(m, b));
+      return;
+    }
+    var who = (PEOPLE.filter(function(p) { return p.role === role; })[0] || {}).label || role;
+    if (act === 'user-code' && !confirm('Make a new code for ' + who + '? Their old code stops working.')) return;
+    if (act === 'user-remove' && !confirm('Remove ' + who + '? Their code stops working; their tasks stay.')) return;
+    busy(b, '…');
+    swhApi(act === 'user-code' ? 'deskUserNewCode' : 'deskUserRemove', { code: CODE, role: role, name: NAME }).then(function (res) {
+      if (res.code) NEWCODE = { label: res.label, user: res.user, code: res.code };
+      PEOPLE = res.people; toast(res.message); render(); window.scrollTo(0, 0);
+    }, function (err) { busy(b); toast('Not done: ' + (err && err.message || err)); });
+  }
+
+  // ---- Seen, automatically: a card with something new for me counts as seen once it has been on
+  // screen for about 2 seconds, or at once when I tap anything on it. No "Seen" button.
+  var seenSent = {}, seenTimers = {}, seenObserver = null;
+  function markSeen(el) {
+    var tid = el.getAttribute('data-task'), id = el.getAttribute('data-id'), key = (tid ? 't:' + tid : 'r:' + id);
+    if (seenSent[key] || !CODE || !ME) return;
+    seenSent[key] = true;
+    var stamp = { at: 'just now', name: NAME };
+    (tid ? swhApi('deskTaskSeen', { code: CODE, taskId: tid, name: NAME }) : swhApi('deskSeen', { code: CODE, requestId: id, name: NAME }))
+      .then(function () {
+        if (tid) tasks.forEach(function(t) { if (t.id === tid) t.seen[ME.role] = stamp; });
+        else all.forEach(function(r) { if (r.id === id) unseenForMe(r).forEach(function(n) { n.seen[ME.role] = stamp; }); });
+        if (!openPanel) render();                     // never redraw while someone is typing
+      }, function () { seenSent[key] = false; });   // try again next time
+  }
+  function autoSeen() {
+    if (seenObserver) seenObserver.disconnect();
+    Object.keys(seenTimers).forEach(function(k) { clearTimeout(seenTimers[k]); }); seenTimers = {};
+    var els = document.querySelectorAll('#list .card[data-unseen="1"]');
+    if (!els.length) return;
+    if (!('IntersectionObserver' in window)) { Array.prototype.forEach.call(els, markSeen); return; }
+    seenObserver = new IntersectionObserver(function(entries) {
+      entries.forEach(function(e) {
+        var el = e.target, k = el.getAttribute('data-task') || el.getAttribute('data-id');
+        // On screen = half the card is visible, or (for a tall card) it fills 40% of the screen.
+        var onScreen = e.isIntersecting && (e.intersectionRatio >= 0.5 || e.intersectionRect.height >= window.innerHeight * 0.4);
+        if (onScreen && document.visibilityState === 'visible') {
+          if (!seenTimers[k]) seenTimers[k] = setTimeout(function() { markSeen(el); }, 2000);
+        } else { clearTimeout(seenTimers[k]); delete seenTimers[k]; }
+      });
+    }, { threshold: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.75, 1] });
+    Array.prototype.forEach.call(els, function(el) { seenObserver.observe(el); });
+  }
+
+  // ---- Drawing ----
+  function render() { drawList(); fillDrafts(); autoSeen(); reloadIfDue(); }
+  function drawList() {
+    if (!ME) return;
+    drawChips();
+    var q = $('q').value.trim().toLowerCase();
+    var list = $('list');
+    var top = '';
+    // Banners: new things for me
+    var newCards = all.filter(function(r) { return unseenForMe(r).length; }).length;
+    var newTasks = tasks.filter(taskUnseenForMe).length;
+    if (ME.viewOnly) top += '<div class="banner">👁 <span><b>View only.</b> To change a status, sign in with your own code ' +
+      '(it is recorded who changed it).</span><button type="button" data-act="signin-own">Sign in</button></div>';
+    if (filter === 'new') all.forEach(function(r) { if (unseenForMe(r).length) newShown[r.id] = true; });
+    else newShown = {};
+    // 🔔 New comments / assignments for me: "Show" lists those cards (with ← Back).
+    if (newCards && filter !== 'new') top += '<div class="banner">🔔 <span><b>' + newCards + ' requisition' + (newCards === 1 ? '' : 's') +
+      '</b> with something new for you.</span><button type="button" data-act="go" data-f="new">Show</button></div>';
+    if (filter === 'new') top = '<button type="button" class="backbtn" data-act="go" data-f="">← Back</button><div class="group">New for you</div>' + top;
+    if (newTasks && filter !== 'tasks') top += '<div class="banner">📋 <span><b>' + newTasks + ' new task' + (newTasks === 1 ? '' : 's') +
+      '</b> for you.</span><button type="button" data-act="go" data-f="tasks">Show</button></div>';
+
+    $('btnProfile').classList.toggle('on', filter === 'me'); $('btnSettings').classList.toggle('on', filter === 'settings');
+    var back = '<button type="button" class="backbtn" data-act="go" data-f="">← Back</button>';
+    var p = ME.profile || {};
+    if (filter === 'me') { openPanel = 'me'; list.innerHTML = (p.name && p.phone ? back : '') + profileView(); return; }
+    if (filter === 'settings') { openPanel = 'settings'; list.innerHTML = back + settingsView(); return; }
+    var taskHit = function(t) { return !q || [t.id, t.title, t.details, t.fromLabel].join(' ').toLowerCase().indexOf(q) >= 0; };
+    // Done tasks have their own small tab (Tasks Done); Office Tasks shows only open ones.
+    if (filter === 'tasksdone') {
+      var doneT = tasks.filter(function(t) { return taskDoneForMe(t) && taskHit(t); })
+        .sort(function(a, b) { return String(b.doneText).localeCompare(String(a.doneText)); });   // newest done first
+      list.innerHTML = top + (doneT.length ? doneT.map(taskCard).join('') : '<div class="empty">' + (q ? 'No done tasks match.' : 'No done tasks.') + '</div>');
+      return;
+    }
+    if (filter === 'tasks') {
+      var shownT = tasks.filter(function(t) { return taskHit(t) && t.status !== 'Done'; });
+      var tg = [
+        { key: 'overdue', title: 'Overdue · not done for ' + OVERDUE_DAYS + '+ days', items: [] },
+        { key: 'stale', title: 'Not started · no reply for ' + STALE_RECEIVED_DAYS + '+ days', items: [] },
+        { key: 'other', title: 'Open tasks', items: [] }
+      ];
+      shownT.forEach(function(t) { tg.filter(function(g) { return g.key === taskAge(t); })[0].items.push(t); });
+      var addBtn = newTaskButton();
+      list.innerHTML = top + newTaskForm() +
+        (shownT.length ? tg.filter(function(g) { return g.items.length; }).map(function(g, i) {
+          return '<div class="group ' + g.key + '">' + esc(g.title) + ' <span class="gn">' + g.items.length + '</span>' +
+            (i === 0 ? addBtn : '') + '</div>' + g.items.map(taskCard).join('');
+        }).join('') : emptyTasks(q, addBtn));
+      return;
+    }
+    if (filter === 'delayed') {
+      // Delayed: requisitions, then delayed tasks (for those who see tasks).
+      var dReq = urgentFirst(all.filter(function(r) {
+        return ageGroup(r) !== 'other' && (!q || [r.id, r.name, r.email, r.category, r.room, r.location, r.description].join(' ').toLowerCase().indexOf(q) >= 0);
+      }));
+      var dTask = !ME.canTasks ? [] : delayedTasks().filter(function(t) {
+        return !q || [t.id, t.title, t.details, t.fromLabel].join(' ').toLowerCase().indexOf(q) >= 0;
+      });
+      if (!dReq.length && !dTask.length) {
+        list.innerHTML = top + '<div class="empty">' + (q ? 'Nothing matches.' : 'Nothing delayed. Everything is on time.') + '</div>';
+        return;
+      }
+      var dg = [
+        { key: 'overdue', title: 'Overdue requisitions · open ' + OVERDUE_DAYS + '+ days', items: dReq.filter(function(r) { return ageGroup(r) === 'overdue'; }), fn: card },
+        { key: 'stale', title: 'Not started · Received for ' + STALE_RECEIVED_DAYS + '+ days', items: dReq.filter(function(r) { return ageGroup(r) === 'stale'; }), fn: card },
+        { key: 'overdue', title: 'Overdue ' + TASKS_NAME.toLowerCase() + ' · not done for ' + OVERDUE_DAYS + '+ days', items: dTask.filter(function(t) { return taskAge(t) === 'overdue'; }), fn: taskCard },
+        { key: 'stale', title: TASKS_NAME + ' not started · no reply for ' + STALE_RECEIVED_DAYS + '+ days', items: dTask.filter(function(t) { return taskAge(t) === 'stale'; }), fn: taskCard }
+      ];
+      list.innerHTML = top + dg.filter(function(g) { return g.items.length; }).map(function(g) {
+        return '<div class="group ' + g.key + '">' + esc(g.title) + ' <span class="gn">' + g.items.length + '</span></div>' + g.items.map(g.fn).join('');
+      }).join('');
+      return;
+    }
+    var shown = all.filter(function(r) {
+      if (!matches(r)) return false;
+      if (!q) return true;
+      return [r.id, r.name, r.email, r.category, r.room, r.location, r.description].join(' ').toLowerCase().indexOf(q) >= 0;
+    });
+    // "Assigned to me": the same cards as in On Track and Delayed, split the same way so it is clear.
+    if (filter === 'mine' && shown.length) {
+      var mg = [
+        { key: 'overdue', title: 'Delayed', items: shown.filter(function(r) { return ageGroup(r) !== 'other'; }) },
+        { key: 'other', title: OPEN_NAME, items: shown.filter(function(r) { return ageGroup(r) === 'other'; }) }
+      ];
+      list.innerHTML = top + mg.filter(function(g) { return g.items.length; }).map(function(g) {
+        return '<div class="group ' + g.key + '">' + esc(g.title) + ' <span class="gn">' + g.items.length + '</span></div>' + urgentFirst(g.items).map(card).join('');
+      }).join('');
+      return;
+    }
+    if (!shown.length) {
+      list.innerHTML = top + '<div class="empty">' + (q ? 'No requisitions match.' :
+        filter === 'Resolved' ? 'No resolved requisitions yet.' : filter === 'mine' ? 'Nothing assigned.' : filter === 'new' ? 'Nothing new.' :
+        'Nothing on track here. Delayed requisitions are under Delayed.') + '</div>';
+      return;
+    }
+    list.innerHTML = top + (filter === 'Resolved' ? shown : urgentFirst(shown)).map(card).join('');
+  }
+
+  function loaded(data) {
+    if (data.overdueDays > 0) OVERDUE_DAYS = data.overdueDays;
+    if (data.notStartedDays > 0) STALE_RECEIVED_DAYS = data.notStartedDays;
+    if (typeof data.taskKeepDays === 'number') TASK_KEEP_DAYS = data.taskKeepDays;
+    ME = data.me; LABELS = data.labels || {}; SUGGEST = data.emailSuggestions || SUGGEST;
+    all = data.requests || []; tasks = data.tasks || [];
+    NAME = ME.profile && ME.profile.name ? ME.profile.name : '';      // the name always comes from the profile
+    ls('swhDeskName', NAME);
+    var valid = validFilters();
+    if (valid.indexOf(filter) < 0 && filter !== 'me' && filter !== 'settings') filter = defaultFilter();
+    if (filter === 'settings' && !ME.canSettings) filter = defaultFilter();
+    $('btnProfile').hidden = !ME.hasProfile; $('btnSettings').hidden = !ME.canSettings;
+    // Name and phone number must be set before anything else.
+    if (ME.hasProfile && (!ME.profile || !ME.profile.name || !ME.profile.phone)) filter = 'me';
+    $('bar').hidden = false;
+    showWho();
+    var open = all.filter(function(r) { return r.status !== 'Resolved'; });
+    var bits = [];
+    if (ME.seesRequisitions) {
+      bits.push(open.length + ' open');
+      var od = open.filter(function(r) { return ageGroup(r) === 'overdue'; }).length;
+      var ns = open.filter(function(r) { return ageGroup(r) === 'stale'; }).length;
+      if (od) bits.push(od + ' overdue'); if (ns) bits.push(ns + ' not started');
+    }
+    var nt = tasks.filter(taskUnseenForMe).length;
+    if (nt) bits.push(nt + ' new task' + (nt === 1 ? '' : 's'));
+    $('sub').textContent = bits.concat(['updated ' + data.updatedAt]).join(' · ');
+    render();
+  }
+
+  function signIn(message) {
+    ME = null; all = []; tasks = []; $('bar').hidden = true;
+    $('btnProfile').hidden = true; $('btnSettings').hidden = true;
+    $('sub').textContent = 'Sign in';
+    $('list').innerHTML =
+      '<form class="card keycard" id="codeform">' +
+      '<p>' + esc(message || 'Enter your user name (or the email in your profile) and your 6-digit code. They are remembered on this phone.') + '</p>' +
+      '<label for="userin">User name or email</label>' +
+      '<input class="who" id="userin" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" ' +
+        'value="' + esc(ls('swhDeskUser')) + '" placeholder="e.g. supervisor">' +
+      '<label for="codein">Code</label>' +
+      '<input class="who" id="codein" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" placeholder="6 digits">' +
+      '<button type="submit" class="save" id="codesave">Sign in</button><div class="msg" id="codemsg"></div>' +
+      '</form>';
+    $('codeform').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var u = $('userin').value.trim().toLowerCase(), c = $('codein').value.trim();
+      if (!u) { $('codemsg').textContent = 'Please enter your user name.'; return; }
+      if (!/^\d{6}$/.test(c)) { $('codemsg').textContent = 'The code is 6 digits.'; return; }
+      ls('swhDeskUser', u);
+      CODE = u + ':' + c; ls('swhDeskLogin', CODE); filter = ''; load();
+    });
+  }
+
+  function failed(err) {
+    var m = err && err.message || String(err);
+    if (/wrong code|wrong user name|wrong supervisor code|too many wrong codes/i.test(m)) {
+      CODE = ''; ls('swhDeskLogin', '');
+      signIn(/too many/i.test(m) ? m : 'That code is not correct (it may have been changed). Enter your current code.');
+      return;
+    }
+    $('sub').textContent = 'Could not load';
+    $('list').innerHTML = '<div class="error">' + esc(m) + '</div>';
+  }
+
+  function load(force) {
+    if (openPanel && !force) return;     // don't redraw while someone is typing
+    if (!CODE) { if (!$('codein')) signIn(); return; }
+    $('sub').textContent = 'Loading…';
+    swhApi('deskLoad', { code: CODE }).then(loaded, failed);
+  }
+
+  // ---- Actions ----
+  function busy(btn, text) { btn.disabled = !!text; if (text) { btn.setAttribute('data-l', btn.textContent); btn.textContent = text; } else btn.textContent = btn.getAttribute('data-l'); }
+  function done(msg) { openPanel = null; toast(msg); load(true); }
+  function failIn(msgEl, btn) {
+    return function (err) {
+      busy(btn);
+      var m = err && err.message || String(err);
+      if (/wrong code|wrong user name|wrong supervisor code|too many wrong codes/i.test(m)) { openPanel = null; failed(err); return; }
+      msgEl.textContent = 'Not done: ' + m;
+    };
+  }
+  function checked(name) {
+    return Array.prototype.map.call(document.querySelectorAll('input[name="' + name + '"]:checked'), function(i) { return i.value; });
+  }
+
+  // ---- Saving without waiting: the change shows at once (with "Saving…" on the card) and the
+  // panel closes; the server works in the background. When it has saved, the desk reloads from the
+  // sheet (after the last running save, and once no panel is open, so typing is never lost).
+  // If it fails, the card goes back, the panel reopens with what was typed, and the reason is shown.
+  var pending = {};      // 'r:ID' / 't:ID' -> true while saving
+  var drafts = {};       // panel -> {field, value, msgId, msg}, refilled after a failed save
+  var reloadWaiting = false;
+  function reloadIfDue() {
+    if (!reloadWaiting || openPanel || Object.keys(pending).length) return;
+    reloadWaiting = false; load(true);
+  }
+  function copyOf(o) { return JSON.parse(JSON.stringify(o)); }
+  function saveInBackground(o) {
+    // o: {kind: 'r' | 't' | '', id, apply(item), undo(), call(), panel, field, value, msgId, after(res)}
+    var list = o.kind === 'r' ? all : o.kind === 't' ? tasks : null;
+    var item = list ? list.filter(function(x) { return x.id === o.id; })[0] : null;
+    var before = item ? copyOf(item) : null, key = o.kind + ':' + o.id;
+    if (o.apply) o.apply(item);
+    pending[key] = true; delete drafts[o.panel]; openPanel = null; render();
+    o.call().then(function (res) {
+      delete pending[key];
+      if (o.after) o.after(res);
+      toast(res.message || 'Saved.');
+      reloadWaiting = true; render();      // render() reloads now, or as soon as the panel closes
+    }, function (err) {
+      delete pending[key];
+      var m = err && err.message || String(err);
+      if (/wrong code|wrong user name|wrong supervisor code|too many wrong codes/i.test(m)) { openPanel = null; failed(err); return; }
+      if (item && before) { var i = list.indexOf(item); if (i >= 0) list[i] = before; }
+      if (o.undo) o.undo();
+      if (!openPanel && o.panel) {
+        openPanel = o.panel;
+        drafts[o.panel] = { field: o.field, value: o.value, msgId: o.msgId, msg: 'Not saved: ' + m };
+      }
+      render(); toast('Not saved: ' + m);
+    });
+  }
+  function fillDrafts() {
+    var d = drafts[openPanel];
+    if (!d) return;
+    var f = d.field && $(d.field), m = d.msgId && $(d.msgId);
+    if (f && !f.value) f.value = d.value || '';
+    if (m) m.textContent = d.msg;
+  }
+  function addOnce(list, v) { if (list.indexOf(v) < 0) list.push(v); return list; }
+
+  function saveStatus(id, btn) {
+    var r = all.filter(function(x) { return x.id === id; })[0];
+    var status = picked[id] || r.status;
+    var note = $('note-' + id).value.trim(), msg = $('msg-' + id);
+    if (status === r.status && !note) { msg.textContent = 'Choose a different status or write a note.'; return; }
+    saveInBackground({ kind: 'r', id: id, panel: 'status:' + id, field: 'note-' + id, value: note, msgId: 'msg-' + id,
+      apply: function (x) {
+        // Shared by the Supervisor and the UDA (as the server does): Resolved by one of them = their part only.
+        var shown = status, isPart = ME.role === 'supervisor' || ME.role === 'uda';
+        if (cardShared(x) || x.desk && x.desk.resolvedParts) {
+          x.desk = x.desk || {};
+          var parts = x.desk.resolvedParts = x.desk.resolvedParts || {};
+          if (status === 'Resolved' && isPart && cardShared(x)) {
+            parts[ME.role] = { at: 'just now', name: NAME };
+            if (!parts[ME.role === 'supervisor' ? 'uda' : 'supervisor']) shown = 'In Progress';
+          } else if (status !== 'Resolved') {
+            if (x.status === 'Resolved') x.desk.resolvedParts = {};
+            else if (isPart) delete parts[ME.role];
+          }
+        }
+        x.status = shown;
+        var line = 'just now — ' + ME.label + (NAME ? ' (' + NAME + ')' : '') + ': ' + shown + (note ? ' — ' + note : '');
+        x.adminUpdate = x.adminUpdate ? x.adminUpdate + '\n' + line : line;
+      },
+      call: function () { return swhApi('deskStatus', { code: CODE, requestId: id, status: status, note: note, name: NAME }); },
+      after: function () { delete picked[id]; } });
+  }
+
+  $('list').addEventListener('change', function(e) {
+    var t = e.target;
+    if (t.classList && t.classList.contains('emailpick')) { if (t.value) addEmail(t); return; }
+  });
+  $('list').addEventListener('click', function(e) {
+    var newCard = e.target.closest('.card[data-unseen="1"]');
+    if (newCard) markSeen(newCard);                    // tapping a new card counts as seeing it
+    var b = e.target.closest('[data-act]');
+    if (!b) return;
+    var act = b.getAttribute('data-act');
+    if (act === 'go') { filter = b.getAttribute('data-f') || defaultFilter(); openPanel = null; render(); window.scrollTo(0, 0); return; }
+    if (act === 'close') { delete drafts[openPanel]; openPanel = null; render(); return; }
+    if (act === 'signin-own') { CODE = ''; ls('swhDeskLogin', ''); openPanel = null; filter = ''; signIn('Enter your own user name and 6-digit code to change a status.'); return; }
+    if (act === 'open-newtask') { openPanel = 'newtask'; render(); return; }
+    if (act === 'me-save') { saveProfile(b); return; }
+    if (act === 'user-add' || act === 'user-code' || act === 'user-remove') { userAction(act, b); return; }
+    if (act === 'code-ok') { NEWCODE = null; render(); return; }
+    if (act === 'gen-code') {
+      var gi = $(b.getAttribute('data-for'));
+      gi.value = String(Math.floor(100000 + Math.random() * 900000)); gi.type = 'text';
+      return;
+    }
+    if (act === 'settings-save') { saveSettings(b); return; }
+    if (act === 'settings-reload') { SETTINGS = null; render(); return; }
+    if (act === 'task-log') {
+      var vby = $('vt-by').value, vtitle = $('nt-title').value.trim(), vdet = $('nt-details').value.trim(), vm = $('ntmsg');
+      if (!vby) { vm.textContent = 'Choose who gave the order.'; return; }
+      if (!vtitle) { vm.textContent = 'Please write the task.'; return; }
+      var vseen = {}; vseen[ME.role] = { at: 'just now', name: NAME };
+      var vtemp = { id: 'New', title: vtitle, details: vdet, status: 'Open', from: ME.role, fromName: NAME, fromLabel: ME.label,
+                    to: [ME.role], toLabels: [ME.label], created: 'just now', seen: vseen, replies: [], forwards: [], daysOpen: 0,
+                    started: false, verbal: true, orderedBy: vby, orderedByLabel: label(vby) };
+      saveInBackground({ kind: 't', id: 'New', panel: 'newtask', field: 'nt-title', value: vtitle, msgId: 'ntmsg',
+        apply: function () { tasks.unshift(vtemp); },
+        undo: function () { var i = tasks.indexOf(vtemp); if (i >= 0) tasks.splice(i, 1); },
+        call: function () { return swhApi('deskTaskLog', { code: CODE, orderedBy: vby, title: vtitle, details: vdet, name: NAME }); },
+        after: function (res) { var tid = /T-\d+/.exec(res.message || ''); if (tid) vtemp.id = tid[0]; } });
+      return;
+    }
+    if (act === 'task-create') {
+      var to = checked('nt'), title = $('nt-title').value.trim(), details = $('nt-details').value.trim(), m = $('ntmsg');
+      var both = to.indexOf('supervisor') >= 0 && to.indexOf('uda') >= 0;   // both ticked = one task for both
+      if (!to.length) { m.textContent = 'Choose who the task is for.'; return; }
+      if (!title) { m.textContent = 'Please give the task a title.'; return; }
+      var alsoEm = $('nt-email').value.trim();
+      var temp = { id: 'New', title: title, details: details, status: 'Open', from: ME.role, fromName: NAME, fromLabel: ME.label,
+                   to: to, toLabels: to.map(label), created: 'just now', seen: {}, replies: [], forwards: [], daysOpen: 0, started: false };
+      saveInBackground({ kind: 't', id: 'New', panel: 'newtask', field: 'nt-title', value: title, msgId: 'ntmsg',
+        apply: function () { tasks.unshift(temp); },
+        undo: function () { var i = tasks.indexOf(temp); if (i >= 0) tasks.splice(i, 1); },
+        call: function () { return swhApi('deskTaskCreate', { code: CODE, targets: to, title: title, details: details, name: NAME,
+          bothUdaSupervisor: both, alsoEmail: alsoEm }); },
+        after: function (res) { var tid = /T-\d+/.exec(res.message || ''); if (tid) temp.id = tid[0]; } });
+      return;
+    }
+    var tc = b.closest('[data-task]');
+    if (tc) {
+      var tid = tc.getAttribute('data-task');
+      if (act === 'open-reply') { openPanel = 'reply:' + tid; render(); return; }
+      if (act === 'open-fwd') { openPanel = 'fwd:' + tid; render(); return; }
+      if (act === 'task-forward') {
+        var fnote = $('f-' + tid).value.trim(), fto = ME.forwardTo;
+        saveInBackground({ kind: 't', id: tid, panel: 'fwd:' + tid, field: 'f-' + tid, value: fnote, msgId: 'tmsg-' + tid,
+          apply: function (t) {
+            addOnce(t.to, fto); t.forwards = (t.forwards || []).concat([{ by: ME.role, byName: NAME, to: fto, at: 'just now' }]);
+            t.replies.push({ by: ME.role, byName: NAME, at: 'just now', forward: true, text: 'Forwarded to the ' + label(fto) + (fnote ? ': ' + fnote : '.') });
+            if (t.status === 'Done') t.status = 'Open';
+          },
+          call: function () { return swhApi('deskTaskForward', { code: CODE, taskId: tid, note: fnote, name: NAME }); } });
+        return;
+      }
+      if (act === 'task-seen') {
+        busy(b, '…');
+        swhApi('deskTaskSeen', { code: CODE, taskId: tid, name: NAME }).then(function () { done(tid + ' marked as seen.'); },
+          function (err) { busy(b); toast('Not marked: ' + (err && err.message || err)); });
+        return;
+      }
+      if (act === 'task-reply' || act === 'task-done' || act === 'task-reopen') {
+        var text = $('r-' + tid).value.trim(), tm = $('tmsg-' + tid);
+        if (act === 'task-reply' && !text) { tm.textContent = 'Please write a reply.'; return; }
+        var tact = act === 'task-done' ? 'done' : act === 'task-reopen' ? 'reopen' : '';
+        saveInBackground({ kind: 't', id: tid, panel: 'reply:' + tid, field: 'r-' + tid, value: text, msgId: 'tmsg-' + tid,
+          apply: function (t) {
+            // Shared by the Supervisor and the UDA: marking done finishes only my part (as the server does).
+            var part = tact === 'done' && isTaskPart(t);
+            if (part) { t.doneParts = t.doneParts || {}; t.doneParts[ME.role] = { at: 'just now', name: NAME }; }
+            var allDone = !part || sharedParts(t.to).every(function (r) { return t.doneParts[r]; });
+            t.replies.push({ by: ME.role, byName: NAME, at: 'just now',
+                             text: text || (tact === 'done' ? (part ? 'Marked my part done.' : 'Marked done.') : 'Reopened.'),
+                             done: tact === 'done' && allDone, part: part && !allDone, reopen: tact === 'reopen' });
+            if (t.to.indexOf(ME.role) >= 0) { t.started = true; if (!t.seen[ME.role]) t.seen[ME.role] = { at: 'just now', name: NAME }; }
+            if (tact === 'done' && allDone) t.status = 'Done';
+            if (tact === 'reopen') { t.status = 'Open'; t.doneParts = {}; }
+          },
+          call: function () { return swhApi('deskTaskReply', { code: CODE, taskId: tid, text: text, name: NAME, taskAction: tact }); } });
+        return;
+      }
+      return;
+    }
+    var c = b.closest('.card[data-id]');
+    if (!c) return;
+    var id = c.getAttribute('data-id');
+    if (act === 'hist') { openHist[id] = !openHist[id]; render(); return; }
+    if (act === 'open-status') { openPanel = 'status:' + id; render(); }
+    else if (act === 'open-comment') { openPanel = 'comment:' + id; render(); }
+    else if (act === 'open-assign') { openPanel = 'assign:' + id; render(); }
+    else if (act === 'pick') { picked[id] = b.getAttribute('data-s'); render(); }
+    else if (act === 'cancel-status') { delete picked[id]; delete drafts[openPanel]; openPanel = null; render(); }
+    else if (act === 'save') { saveStatus(id, b); }
+    else if (act === 'seen') {
+      busy(b, '…');
+      swhApi('deskSeen', { code: CODE, requestId: id, name: NAME }).then(function () { done(id + ' marked as seen.'); },
+        function (err) { busy(b); toast('Not marked: ' + (err && err.message || err)); });
+    } else if (act === 'comment') {
+      var cm = $('c-' + id).value.trim(), msg = $('msg-' + id);
+      if (!cm) { msg.textContent = 'Please write a comment.'; return; }
+      saveInBackground({ kind: 'r', id: id, panel: 'comment:' + id, field: 'c-' + id, value: cm, msgId: 'msg-' + id,
+        apply: function (r) {
+          r.desk = r.desk || {};
+          r.desk.notices = (r.desk.notices || []).concat([{ type: 'comment', by: ME.role, byName: NAME, at: 'just now', text: cm, to: [], seen: {} }]);
+          var cline = 'just now — ' + ME.label + (NAME ? ' — ' + NAME : '') + ' comment: ' + cm;   // shows at once, highlighted
+          r.adminUpdate = r.adminUpdate ? r.adminUpdate + '\n' + cline : cline;
+        },
+        call: function () { return swhApi('deskComment', { code: CODE, requestId: id, comment: cm, name: NAME }); } });
+    } else if (act === 'assign') {
+      var targets = checked('as-' + id), note = $('an-' + id).value.trim(), am = $('msg-' + id);
+      // The Provost's Urgent tick: sent only when it changes. It can be changed without assigning anyone.
+      var urgBox = $('urg-' + id), rq = all.filter(function (x) { return x.id === id; })[0] || {};
+      var urgent = urgBox && urgBox.checked !== !!(rq.desk && rq.desk.urgent) ? urgBox.checked : undefined;
+      if (!targets.length && urgent === undefined) { am.textContent = urgBox ? 'Tick who to assign it to, or change Urgent.' : 'Tick who to assign it to.'; return; }
+      var fwd = ME.role === 'supervisor' || ME.role === 'uda';
+      saveInBackground({ kind: 'r', id: id, panel: 'assign:' + id, field: 'an-' + id, value: note, msgId: 'msg-' + id,
+        apply: function (r) {
+          r.desk = r.desk || {};
+          var key = fwd ? 'forwardedTo' : 'assigned';
+          r.desk[key] = r.desk[key] || [];
+          targets.forEach(function (t) { addOnce(r.desk[key], t); });
+          if (urgent === true) r.desk.urgent = { by: ME.role, byName: NAME, at: 'just now' };
+          if (urgent === false) delete r.desk.urgent;
+        },
+        call: function () { return swhApi('deskAssign', { code: CODE, requestId: id, targets: targets, note: note, name: NAME, urgent: urgent }); } });
+    }
+  });
+  $('chips').addEventListener('click', function(e) {
+    var b = e.target.closest('.chip');
+    if (!b) return;
+    filter = b.getAttribute('data-f'); openPanel = null;
+    if (filter === 'settings') SETTINGS = null;          // always show the current values
+    render();
+  });
+  $('q').addEventListener('input', render);
+  $('refresh').addEventListener('click', function() { openPanel = null; load(true); });
+  $('btnProfile').addEventListener('click', function() {
+    if (!ME) return;
+    filter = filter === 'me' && ME.profile && ME.profile.name && ME.profile.phone ? defaultFilter() : 'me';
+    openPanel = null; render(); window.scrollTo(0, 0);
+  });
+  $('btnSettings').addEventListener('click', function() {
+    if (!ME || !ME.canSettings) return;
+    if (filter === 'settings') filter = defaultFilter(); else { SETTINGS = null; filter = 'settings'; }
+    openPanel = null; render(); window.scrollTo(0, 0);
+  });
+  $('forget').addEventListener('click', function () {
+    CODE = ''; ls('swhDeskLogin', ''); openPanel = null; filter = ''; signIn();
+  });
+  document.addEventListener('visibilitychange', function() { if (!document.hidden) load(); });
+  setInterval(load, 120000);
+  load();
+</script>
+<script src="install.js"></script>
+</body>
+</html>

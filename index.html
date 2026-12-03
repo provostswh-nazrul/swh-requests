@@ -24,7 +24,7 @@
     var sections = ['', '#about', '#office', '#services', '#alumni', '#notices'];
     var m = /[?&]preview=([^&#]*)/.exec(location.search);
     if ((location.search && !m) || sections.indexOf(location.hash) < 0) {
-      location.replace('resident.html' + location.search + location.hash);
+      location.replace('HallCare.html' + location.search + location.hash);
       return;
     }
     function store(k, v) {
@@ -137,9 +137,9 @@
     <img src="icons/icon-192.png" alt="">
     <h1>This page has moved</h1>
     <p><b>SWH HallCare</b>, the requisition system of Suhrawardy Hall, BUET is now at</p>
-    <p class="addr">swh.dsw.buet.ac.bd/resident.html</p>
+    <p class="addr">swh.dsw.buet.ac.bd/HallCare.html</p>
     <p>Please update your bookmark or use the new QR code on the hall notice board.</p>
-    <a class="btn main" href="resident.html">Open SWH HallCare</a>
+    <a class="btn main" href="HallCare.html">Open SWH HallCare</a>
   </div>
 </div>
 
