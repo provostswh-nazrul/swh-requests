@@ -80,7 +80,13 @@
   .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 12px; }
   .step { font-size: 12px; text-align: center; color: var(--muted); padding-top: 6px; border-top: 4px solid var(--line); }
   .step.on { color: var(--brand); border-top-color: var(--brand); font-weight: 600; }
-  .updates { margin-top: 10px; font-size: 13px; color: var(--muted); border-left: 3px solid var(--line);
+  .updates .h + .h { margin-top: 2px; }
+  .updates .old { display: none; }
+  .updates.open .old { display: block; }
+  /* A comment by the Provost / an Assistant Provost in the history */
+  .updates .hcmt { background: var(--progress-bg, #dbe9f7); color: var(--progress-text, #0b5394); border-radius: 6px; padding: 2px 6px; font-weight: 600; }
+  .histbtn { background: none; border: 0; padding: 2px 0 0; color: var(--brand); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .updates { margin-top: 10px; font-size: 12px; color: var(--muted); border-left: 3px solid var(--line);
              padding-left: 8px; white-space: pre-wrap; word-break: break-word; }
   .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
   .archived-note { font-size: 14px; color: var(--muted); border-style: dashed; }
@@ -452,7 +458,7 @@
               '<div class="desc">' + esc(r.description) + '</div>' +
               '<div class="meta">' + (r.location ? esc(r.location) + ' · ' : '') + 'Submitted ' + esc(r.submitted) + '</div>' +
               steps(r.status) +
-              (r.updates ? '<div class="updates">' + esc(r.updates) + '</div>' : '') +
+              updatesHtml(r.updates) +
               '</div>';
           }).join('') + archivedNote;
     }, function(err) {
@@ -467,6 +473,29 @@
     });
   }
 
+  // History: folded to the latest Provost / AP comment and the latest entry; "History (n)" shows it all.
+  // Comments by the Provost / an Assistant Provost are highlighted.
+  function updatesHtml(text) {
+    var all = [];
+    String(text || '').split('\n').forEach(function(line) {
+      if (!line.trim()) return;
+      if (/^\d{4}-\d{2}-\d{2}/.test(line) || !all.length) all.push(line); else all[all.length - 1] += '\n' + line;
+    });
+    if (!all.length) return '';
+    var lastCmt = -1; all.forEach(function(e, i) { if (/ comment: /.test(e)) lastCmt = i; });
+    var hidden = 0;
+    var html = all.map(function(e, i) {
+      var keep = i === all.length - 1 || i === lastCmt; if (!keep) hidden++;
+      return '<div class="h' + (/ comment: /.test(e) ? ' hcmt' : '') + (keep ? '' : ' old') + '">' + esc(e) + '</div>';
+    }).join('');
+    return '<div class="updates">' + html + (hidden ? '<button type="button" class="histbtn" data-n="' + all.length + '">History (' +
+      all.length + ') ▾</button>' : '') + '</div>';
+  }
+  $('results').addEventListener('click', function(e) {
+    var b = e.target.closest('.histbtn'); if (!b) return;
+    var open = b.closest('.updates').classList.toggle('open');
+    b.textContent = open ? 'Hide history ▴' : 'History (' + b.getAttribute('data-n') + ') ▾';
+  });
   $('t-verify-btn').addEventListener('click', function() {
     var code = $('t-verify-code').value.replace(/\D/g, '');
     if (code.length !== 6) { $('t-verify-error').textContent = 'Please enter the 6-digit code from the email.'; return; }
