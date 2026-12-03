@@ -11,8 +11,11 @@
   var box = document.getElementById('install');
   if (!box) return;
   var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  // Each app (student / office desk) remembers its own "×" (closing one does not hide the other).
+  var link = document.querySelector('link[rel="manifest"]');
+  var KEY = 'swh_install_dismissed:' + (link ? link.getAttribute('href') : '');
   var dismissed = false;
-  try { dismissed = localStorage.getItem('swh_install_dismissed') === '1'; } catch (e) {}
+  try { dismissed = localStorage.getItem(KEY) === '1'; } catch (e) {}
   if (standalone || dismissed) return;
 
   var text = box.querySelector('.install-text');
@@ -20,7 +23,7 @@
   var close = box.querySelector('.install-close');
   close.addEventListener('click', function () {
     box.hidden = true;
-    try { localStorage.setItem('swh_install_dismissed', '1'); } catch (e) {}
+    try { localStorage.setItem(KEY, '1'); } catch (e) {}
   });
 
   var isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) ||

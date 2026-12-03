@@ -4,7 +4,7 @@
   "short_name": "SWH Requisition",
   "description": "Submit and track Suhrawardy Hall requests and complaints.",
   "start_url": "./resident.html",
-  "scope": "./",
+  "scope": "./resident",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f4f6f8",
