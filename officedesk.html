@@ -154,6 +154,7 @@
   .pill.saving { background: var(--line); color: var(--muted); }
   .pill.tag { background: var(--pv-tint); color: var(--pv); border: 1px solid var(--pv); }
   .days { margin-left: auto; font-size: 13px; color: var(--muted); }
+  .days.done { color: var(--resolved-text); font-weight: 600; }
   .cat { font-weight: 600; margin-top: 8px; }
   .desc { margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
   .meta { margin-top: 2px; font-size: 12px; color: var(--muted); }
@@ -622,8 +623,21 @@
     var btn = all.length > shown.length ? '<button type="button" class="histbtn" data-act="hist">History (' + all.length + ') ▾</button>' : '';
     return '<div class="note">' + btn + shown.map(line).join('') + '</div>';   // History (n) at the top, like Hide history
   }
+  // Resolved: how long it took, from the submission date to the date of the last "…: Resolved" line in the history
+  // ("Resolved in 4 days", "Resolved the same day"); '' if the history has no such line.
+  function resolvedTook(r) {
+    var lines = String(r.adminUpdate || '').split('\n'), res = null;
+    for (var i = lines.length - 1; i >= 0 && !res; i--) {
+      var m = /^(\d{4})-(\d{2})-(\d{2})\b[^\n]*?: Resolved/.exec(lines[i]);
+      if (m) res = Date.UTC(+m[1], +m[2] - 1, +m[3]);
+    }
+    if (!res || !r.sortTime) return '';
+    var s = new Date(r.sortTime + 6 * 3600000);                // the submission date in Dhaka time
+    var took = Math.max(0, Math.round((res - Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate())) / 86400000));
+    return took === 0 ? 'Resolved the same day' : 'Resolved in ' + took + (took === 1 ? ' day' : ' days');
+  }
   function card(r) {
-    var days = r.status === 'Resolved' || r.daysOpen === '' ? '' :
+    var days = r.status === 'Resolved' ? resolvedTook(r) : r.daysOpen === '' ? '' :
       (r.daysOpen === 0 ? 'Today' : r.daysOpen + (r.daysOpen === 1 ? ' day' : ' days'));
     // Compact contact line: name · ID · Room · phone (tap to call) with the ✉ icon right beside it (tap to write).
     var phoneMail = [
@@ -653,7 +667,7 @@
         esc(assigned(r).map(whoShort).join(', ')) + '</span>' : '') +
       (forwardedTo(r).length ? '<span class="pill tag' + (forwardedTo(r).indexOf(ME.role) >= 0 ? ' mine' : '') + '">↪ ' +
         esc(forwardedTo(r).map(whoShort).join(', ')) + '</span>' : '') +
-      '<span class="days">' + esc(days) + '</span></div>' +
+      '<span class="days' + (r.status === 'Resolved' && days ? ' done' : '') + '">' + esc(days) + '</span></div>' +
       // The problem: category · location, then the description.
       '<div class="cat">' + esc(r.category || 'No category') + (r.location ? ' <span class="loc">· ' + esc(r.location) + '</span>' : '') + '</div>' +
       '<div class="desc">' + esc(r.description) + '</div>' +
