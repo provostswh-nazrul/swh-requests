@@ -4,7 +4,7 @@
     "target": {
       "namespace": "android_app",
       "package_name": "bd.ac.buet.dsw.swh.requisition",
-      "sha256_cert_fingerprints": ["F9:F2:97:14:CA:7B:67:AB:5F:11:F8:B6:AE:E8:5C:93:3D:D1:D5:EB:E1:74:B9:29:35:BF:F5:89:7A:FF:98:E1"]
+      "sha256_cert_fingerprints": ["F4:3F:2D:DE:8B:3C:09:A9:98:4A:AF:99:A1:76:9D:AF:29:A6:2E:8F:6E:51:B3:8A:94:19:9E:42:55:61:F3:F2"]
     }
   },
   {
@@ -12,7 +12,7 @@
     "target": {
       "namespace": "android_app",
       "package_name": "bd.ac.buet.dsw.swh.office",
-      "sha256_cert_fingerprints": ["E8:C8:64:AA:56:7D:97:E1:56:32:B6:A8:23:32:47:F8:A0:93:14:F9:C6:32:33:B3:CE:75:0F:88:2E:29:5A:1D"]
+      "sha256_cert_fingerprints": ["51:DE:CE:2D:F1:B6:8E:BF:D5:F0:2B:B2:49:C7:4D:5F:32:CC:42:33:55:C6:39:71:B6:3A:49:1D:24:66:0F:37"]
     }
   }
 ]
