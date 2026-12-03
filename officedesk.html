@@ -102,6 +102,17 @@
   .card.pvurgent { border: 2px solid var(--urgent-text); }
   .card.pvurgent:not(.overdue):not(.stale) { background: var(--urgent-bg); }
   .pill.pvurgent { background: var(--urgent-text); color: var(--card); }
+  /* Assigned / forwarded (open): a purple stripe inside the left edge; "You" tag filled. */
+  .card.asg { box-shadow: inset 4px 0 0 var(--pv); }
+  .pill.tag.mine { background: var(--pv); color: var(--pv-text); }
+  /* Quick line under the tabs: 🔴 Urgent (n) 📌 Assigned (n); shown only when there is something. */
+  .quickrow { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; padding-top: 2px; }
+  .chip.quick { padding: 3px 10px; font-size: 12.5px; font-weight: 600; }
+  .chip.quick .n { margin-left: 2px; }
+  .chip.q-urgent { border-color: var(--urgent-text); color: var(--urgent-text); }
+  .chip.q-urgent.on { background: var(--urgent-text); color: var(--card); }
+  .chip.q-mine { border-color: var(--pv); color: var(--pv); }
+  .chip.q-mine.on { background: var(--pv); color: var(--pv-text); }
   .smallacts { margin-top: 8px; font-size: 13.5px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
   .smallacts button { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; font: inherit; cursor: pointer; }
   .smallacts button.pvl { color: var(--pv); }
@@ -152,10 +163,8 @@
   .checks label { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px 10px; border: 1px solid var(--line);
                   border-radius: 10px; color: var(--text); font-size: 14px; cursor: pointer; background: var(--card); }
   .checks input { width: 18px; height: 18px; margin: 0; }
-  .checks .chk { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
-  .checks .callbtn { border: 0; background: none; padding: 4px; font-size: 15px; cursor: pointer; line-height: 1; }
-  .checks .callinfo { flex-basis: 100%; font-size: 13px; color: var(--muted); padding: 0 4px 2px; }
-  .checks .callinfo a { color: var(--brand); font-weight: 600; }
+  .checks .chk { display: inline-flex; align-items: center; gap: 1px; }
+  .checks .callbtn { padding: 2px 1px; margin-left: -2px; font-size: 12px; line-height: 1; text-decoration: none; }
   textarea, .who { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 10px;
                    background: var(--bg); color: var(--text); font: inherit; }
   textarea { min-height: 70px; resize: vertical; }
@@ -341,13 +350,21 @@
     if (!ME || r.status === 'Resolved') return [];
     return notices(r).filter(function(n) { return n.to.indexOf(ME.role) >= 0 && !n.seen[ME.role]; });
   }
-  // The assigned tab: open requisitions the Provost / an AP assigned to me. For the Provost
-  // ("Assigned"): every open requisition assigned to anyone. (Comments only highlight the card.)
+  // "📌 Assigned" / "📌 For me" in the quick line under the tabs (not a tab: the same cards stay in
+  // On Track and Delayed, marked). Provost: every open requisition assigned to anyone. AP: assigned to
+  // them or by them. Supervisor / UDA: assigned or forwarded to them. (Comments only highlight the card.)
+  function forMe(r) { return assigned(r).indexOf(ME.role) >= 0 || forwardedTo(r).indexOf(ME.role) >= 0; }
   function isMine(r) {
     if (r.status === 'Resolved') return false;
     if (ME.role === 'provost') return assigned(r).length > 0;
-    return assigned(r).indexOf(ME.role) >= 0;
+    if (isAp(ME.role)) return forMe(r) || notices(r).some(function(n) { return n.type === 'assign' && n.by === ME.role; });
+    return forMe(r);
   }
+  function shortLabel(role) {
+    var m = /^ap-(.+)$/.exec(role);
+    return m ? 'AP-' + m[1].charAt(0).toUpperCase() + m[1].slice(1) : label(role);
+  }
+  function whoShort(role) { return role === ME.role ? 'You' : shortLabel(role); }
   // Tasks
   function taskUnseenForMe(t) { return t.to.indexOf(ME.role) >= 0 && !t.seen[ME.role]; }
   function taskForMe(t) { return t.to.indexOf(ME.role) >= 0 || t.from === ME.role || ME.role === 'provost'; }
@@ -367,23 +384,28 @@
   // ---- Tabs (chips) ----
   // Every open requisition is in exactly one of: On Track (Received or In Progress, not delayed) or
   // Delayed (Overdue or Not started). On Track has a second row: Received, In Progress (tap again to
-  // see both). Staff: On Track, Delayed, Assigned, Office; the Provost: Delayed, On Track, Assigned, Office.
-  // "Assigned" lists what was assigned to me (Provost: to anyone). Comments do not put a card there:
-  // they are highlighted in the card's history. "Office" = office tasks. Resolved and Tasks Done sit
-  // at the end as small, low-key tabs. My profile (👤) and Settings (⚙, Provost) are buttons at the top right.
+  // see both). Staff: On Track, Delayed, Office; the Provost: Delayed, On Track, Office. "Office" = office
+  // tasks. Resolved and Tasks Done sit at the end as small, low-key tabs. Under the tabs, a quick line
+  // "🔴 Urgent (n)  📌 Assigned (n)" (staff: "📌 For me") shows only when there is something; tapping it
+  // lists just those cards (they stay in On Track / Delayed too, marked). My profile (👤) and Settings
+  // (⚙, Provost) are buttons at the top right.
   var TASKS_NAME = 'Office Tasks', TASKS_TAB = 'Office', OPEN_NAME = 'On Track';   // short tab names fit one row on a phone
   var OPEN_SUBS = [['Received', 'Received'], ['In Progress', 'In Progress']];
   function inOpen(f) { return f === 'open' || OPEN_SUBS.some(function(s) { return s[0] === f; }); }
   function mineName() {
-    return 'Assigned';
+    return ME.role === 'provost' || isAp(ME.role) ? 'Assigned' : 'For me';
+  }
+  function quickList() {         // the quick line under the tabs; only items with something in them
+    if (!ME || !ME.seesRequisitions) return [];
+    var c = [['urgent', '🔴 Urgent']];
+    if (!ME.viewOnly) c.push(['mine', '📌 ' + mineName()]);
+    return c.filter(function(x) { return filter === x[0] || countFor(x[0]) > 0; });
   }
   function chipList() {          // main tabs
     if (!ME) return [];
     var c = [];
     if (ME.seesRequisitions) {
       c = ME.role === 'provost' ? [['delayed', 'Delayed'], ['open', OPEN_NAME]] : [['open', OPEN_NAME], ['delayed', 'Delayed']];
-      // A view of cards that are also in On Track or Delayed (not extra ones). Not on the General desk.
-      if (!ME.viewOnly) c.push(['mine', mineName()]);
     }
     if (ME.canTasks) c.push(['tasks', TASKS_TAB]);
     return c;
@@ -397,15 +419,17 @@
   }
   function validFilters() {
     return chipList().concat(minorList()).map(function(c) { return c[0]; })
-      .concat(ME && ME.seesRequisitions ? OPEN_SUBS.map(function(s) { return s[0]; }).concat(['mine', 'new']) : []);
+      .concat(ME && ME.seesRequisitions ? OPEN_SUBS.map(function(s) { return s[0]; }).concat(['mine', 'urgent', 'new']) : []);
   }
   // Cards listed under "New for you" stay in that list after they are marked seen (until you leave it).
   var newShown = {};
   function defaultFilter() { return !ME || !ME.seesRequisitions ? 'tasks' : ME.role === 'provost' ? 'delayed' : 'open'; }
   function onTrack(r) { return r.status !== 'Resolved' && ageGroup(r) === 'other'; }
   function isUrgent(r) { return r.urgency === 'Urgent' || !!(r.desk && r.desk.urgent); }
+  function isUrgentOpen(r) { return r.status !== 'Resolved' && isUrgent(r); }
   function countFor(f) {
     if (f === 'open') return all.filter(onTrack).length;
+    if (f === 'urgent') return all.filter(isUrgentOpen).length;
     if (f === 'delayed') return all.filter(function(r) { return ageGroup(r) !== 'other'; }).length + delayedTasks().length;
     if (f === 'mine') return all.filter(isMine).length;
     if (f === 'tasks') return tasks.filter(taskOpenForMe).length;
@@ -420,7 +444,7 @@
   function drawChips() {
     var html = chipList().map(function(c) {
       var on = c[0] === 'open' ? inOpen(filter) : c[0] === filter;
-      return chipHtml(c, on, c[0] === 'delayed' || c[0] === 'tasks' || c[0] === 'mine' ? ' pvchip' : '');
+      return chipHtml(c, on, c[0] === 'delayed' || c[0] === 'tasks' ? ' pvchip' : '');
     }).join('');
     html = '<div class="mainrow">' + html + '</div>';      // main tabs: always one row
     // One shared second row: On Track's Received / In Progress on the left (tapping the chosen one again
@@ -431,6 +455,12 @@
     }).join('') + '</span>' : '';
     var minors = minor.length ? '<span class="minors">' + minor.map(function(c) { return chipHtml(c, c[0] === filter, ' minor'); }).join('') + '</span>' : '';
     if (subs || minors) html += '<div class="chiprow2">' + subs + minors + '</div>';
+    // Quick line: 🔴 Urgent (n) 📌 Assigned (n); tapping the chosen one again goes back.
+    var quick = quickList();
+    if (quick.length) html += '<div class="quickrow">' + quick.map(function(c) {
+      return '<button class="chip quick q-' + c[0] + (filter === c[0] ? ' on' : '') + '" data-f="' + c[0] + '" type="button">' +
+        esc(c[1]) + ' <span class="n">(' + countFor(c[0]) + ')</span></button>';
+    }).join('') + '</div>';
     $('chips').innerHTML = html;
     // The count on a chosen sub chip is for that status, not for On Track.
     Array.prototype.forEach.call($('chips').querySelectorAll('.chip.sub.on .n'), function(n) { n.textContent = countFor(filter); });
@@ -439,24 +469,19 @@
     if (filter === 'open') return onTrack(r);
     if (filter === 'delayed') return ageGroup(r) !== 'other';
     if (filter === 'mine') return isMine(r);
+    if (filter === 'urgent') return isUrgentOpen(r);
     if (filter === 'new') return unseenForMe(r).length > 0 || newShown[r.id];
     if (filter === 'Resolved') return r.status === 'Resolved';
     return onTrack(r) && r.status === filter;
-  }
-  // Urgent first (marked Urgent by the Provost, then urgent from the student), otherwise as listed.
-  function urgentFirst(list) {
-    var rank = function(r) { return r.desk && r.desk.urgent ? 0 : r.urgency === 'Urgent' ? 1 : 2; };
-    return list.map(function(r, i) { return [r, i]; })
-      .sort(function(a, b) { return rank(a[0]) - rank(b[0]) || a[1] - b[1]; }).map(function(x) { return x[0]; });
   }
 
   // ---- Requisition card ----
   function checks(name, targets) {
     return '<div class="checks">' + targets.map(function(t) {
-      // Assign panel: short name (AP-Maintenance …) and a small 📞 that shows the person's name and number.
-      var call = t.short && (t.name || t.phone) ? '<button type="button" class="callbtn" data-act="who" title="Name and phone">📞</button>' +
-        '<span class="callinfo" hidden>' + esc(t.name || t.short) + (t.phone ? ' · <a href="tel:' + esc(String(t.phone).replace(/[^\d+]/g, '')) +
-        '">' + esc(t.phone) + '</a>' : ' · phone not set') + '</span>' : '';
+      // Assign panel and new office task: short name (AP-Maintenance …) and a small 📞 that calls at once.
+      var tel = t.phone ? String(t.phone).replace(/[^\d+]/g, '') : '';
+      var call = tel ? '<a class="callbtn" href="tel:' + esc(tel) + '" title="Call ' + esc(t.short || t.label) + '" aria-label="Call ' +
+        esc(t.short || t.label) + '">📞</a>' : '';
       return '<span class="chk"><label title="' + esc(t.label) + '"><input type="checkbox" name="' + esc(name) + '" value="' + esc(t.role) + '"> ' +
         esc(t.short || t.label) + '</label>' + call + '</span>';
     }).join('') + '</div>';
@@ -532,7 +557,8 @@
     ].filter(Boolean).join(' · ');
     var mine = unseenForMe(r);
     var pvUrgent = !!(r.desk && r.desk.urgent) && r.status !== 'Resolved';
-    var html = '<div class="card ' + ageGroup(r) + (pvUrgent ? ' pvurgent' : '') + '" data-id="' + esc(r.id) + '"' + (mine.length ? ' data-unseen="1"' : '') + '>' +
+    var asg = r.status !== 'Resolved' && (assigned(r).length || forwardedTo(r).length);
+    var html = '<div class="card ' + ageGroup(r) + (pvUrgent ? ' pvurgent' : '') + (asg ? ' asg' : '') + '" data-id="' + esc(r.id) + '"' + (mine.length ? ' data-unseen="1"' : '') + '>' +
       '<div class="top"><span class="id">' + esc(r.id) + '</span>' +
       '<span class="pill ' + statusClass(r.status) + '">' + esc(r.status) + '</span>' +
       (pvUrgent ? '<span class="pill pvurgent">Urgent · Provost</span>' : r.urgency === 'Urgent' ? '<span class="pill urgent">Urgent</span>' : '') +
@@ -540,9 +566,11 @@
        ageGroup(r) === 'stale' ? '<span class="pill flag-stale">Not started</span>' : '') +
       (mine.length ? '<span class="pill pv">New for you</span>' : '') +
       (pending['r:' + r.id] ? '<span class="pill saving">Saving…</span>' : '') +
-      // Assigned / forwarded tags on the same row (they wrap on a narrow phone).
-      (assigned(r).length ? '<span class="pill tag">Assigned: ' + esc(assigned(r).map(label).join(', ')) + '</span>' : '') +
-      (forwardedTo(r).length ? '<span class="pill tag">↪ Forwarded to ' + esc(forwardedTo(r).map(label).join(', ')) + '</span>' : '') +
+      // Assigned / forwarded tags on the same row (they wrap on a narrow phone). "You" in a stronger tag.
+      (assigned(r).length ? '<span class="pill tag' + (assigned(r).indexOf(ME.role) >= 0 ? ' mine' : '') + '">📌 ' +
+        esc(assigned(r).map(whoShort).join(', ')) + '</span>' : '') +
+      (forwardedTo(r).length ? '<span class="pill tag' + (forwardedTo(r).indexOf(ME.role) >= 0 ? ' mine' : '') + '">↪ ' +
+        esc(forwardedTo(r).map(whoShort).join(', ')) + '</span>' : '') +
       '<span class="days">' + esc(days) + '</span></div>' +
       // The problem: category · location, then the description.
       '<div class="cat">' + esc(r.category || 'No category') + (r.location ? ' <span class="loc">· ' + esc(r.location) + '</span>' : '') + '</div>' +
@@ -590,7 +618,7 @@
           '<input type="checkbox" name="as-' + esc(id) + '" value="' + esc(fwdTo.role) + '" checked hidden>' :
           '<label>Assign to (the Supervisor is emailed if assigned; the student is not)</label>' + checks('as-' + id, ME.assignTargets) +
           (ME.role === 'provost' ? '<div class="checks" style="margin-top:8px"><label><input type="checkbox" id="urg-' + esc(id) + '"' +
-            (r.desk && r.desk.urgent ? ' checked' : '') + '> <b>Urgent</b>&nbsp;(red card, tagged Urgent, shown first)</label></div>' : '')) +
+            (r.desk && r.desk.urgent ? ' checked' : '') + '> <b>Urgent</b></label></div>' : '')) +
         '<label for="an-' + esc(id) + '">' + (share ? 'Note for the ' + esc(fwdTo.label) + ' (not sent to the student)' : 'Instruction') + ' (optional)</label>' +
         '<textarea id="an-' + esc(id) + '" placeholder="' + (share ? 'e.g. Please arrange payment for this.' : 'e.g. Please look into this and report to me.') + '"></textarea>' +
         '<button type="button" class="save pvs" data-act="assign">' + esc(ME.assignLabel) + '</button>' +
@@ -965,9 +993,9 @@
     }
     if (filter === 'delayed') {
       // Delayed: requisitions, then delayed tasks (for those who see tasks).
-      var dReq = urgentFirst(all.filter(function(r) {
+      var dReq = all.filter(function(r) {
         return ageGroup(r) !== 'other' && (!q || [r.id, r.name, r.email, r.category, r.room, r.location, r.description].join(' ').toLowerCase().indexOf(q) >= 0);
-      }));
+      });
       var dTask = !ME.canTasks ? [] : delayedTasks().filter(function(t) {
         return !q || [t.id, t.title, t.details, t.fromLabel].join(' ').toLowerCase().indexOf(q) >= 0;
       });
@@ -991,24 +1019,28 @@
       if (!q) return true;
       return [r.id, r.name, r.email, r.category, r.room, r.location, r.description].join(' ').toLowerCase().indexOf(q) >= 0;
     });
-    // "Assigned to me": the same cards as in On Track and Delayed, split the same way so it is clear.
-    if (filter === 'mine' && shown.length) {
-      var mg = [
-        { key: 'overdue', title: 'Delayed', items: shown.filter(function(r) { return ageGroup(r) !== 'other'; }) },
-        { key: 'other', title: OPEN_NAME, items: shown.filter(function(r) { return ageGroup(r) === 'other'; }) }
-      ];
-      list.innerHTML = top + mg.filter(function(g) { return g.items.length; }).map(function(g) {
-        return '<div class="group ' + g.key + '">' + esc(g.title) + ' <span class="gn">' + g.items.length + '</span></div>' + urgentFirst(g.items).map(card).join('');
-      }).join('');
-      return;
+    // Urgent / Assigned (quick line): the same cards as in On Track and Delayed, split the same way, with ← Back.
+    if (filter === 'mine' || filter === 'urgent') {
+      top = back + top;
+      if (shown.length) {
+        var mg = [
+          { key: 'overdue', title: 'Delayed', items: shown.filter(function(r) { return ageGroup(r) !== 'other'; }) },
+          { key: 'other', title: OPEN_NAME, items: shown.filter(function(r) { return ageGroup(r) === 'other'; }) }
+        ];
+        list.innerHTML = top + mg.filter(function(g) { return g.items.length; }).map(function(g) {
+          return '<div class="group ' + g.key + '">' + (filter === 'urgent' ? 'Urgent · ' : mineName() + ' · ') + esc(g.title) +
+            ' <span class="gn">' + g.items.length + '</span></div>' + g.items.map(card).join('');
+        }).join('');
+        return;
+      }
     }
     if (!shown.length) {
       list.innerHTML = top + '<div class="empty">' + (q ? 'No requisitions match.' :
-        filter === 'Resolved' ? 'No resolved requisitions yet.' : filter === 'mine' ? 'Nothing assigned.' : filter === 'new' ? 'Nothing new.' :
+        filter === 'Resolved' ? 'No resolved requisitions yet.' : filter === 'mine' ? 'Nothing assigned.' : filter === 'urgent' ? 'Nothing urgent.' : filter === 'new' ? 'Nothing new.' :
         'Nothing on track here. Delayed requisitions are under Delayed.') + '</div>';
       return;
     }
-    list.innerHTML = top + (filter === 'Resolved' ? shown : urgentFirst(shown)).map(card).join('');
+    list.innerHTML = top + shown.map(card).join('');
   }
 
   function loaded(data) {
@@ -1277,7 +1309,6 @@
     if (act === 'hist') { openHist[id] = !openHist[id]; render(); return; }
     // 📞 beside a name in the Assign panel: show / hide that person's name and number (no re-render,
     // so ticks and typed notes stay).
-    if (act === 'who') { var ci = b.nextElementSibling; if (ci) ci.hidden = !ci.hidden; return; }
     if (act === 'open-status') { openPanel = 'status:' + id; render(); }
     else if (act === 'open-comment') { openPanel = 'comment:' + id; render(); }
     else if (act === 'open-assign') { openPanel = 'assign:' + id; render(); }
@@ -1321,7 +1352,8 @@
   $('chips').addEventListener('click', function(e) {
     var b = e.target.closest('.chip');
     if (!b) return;
-    filter = b.getAttribute('data-f'); openPanel = null;
+    var f = b.getAttribute('data-f');
+    filter = b.classList.contains('quick') && filter === f ? defaultFilter() : f; openPanel = null;
     if (filter === 'settings') SETTINGS = null;          // always show the current values
     render();
   });
