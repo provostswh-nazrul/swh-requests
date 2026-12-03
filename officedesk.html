@@ -68,8 +68,16 @@
   .fwdlink button { background: none; border: 0; padding: 0; color: var(--pv); text-decoration: underline; font: inherit; cursor: pointer; }
   .backbtn { background: none; border: 0; color: var(--brand); font-size: 14px; font-weight: 600; padding: 4px 0 10px; cursor: pointer; }
   .bar { background: var(--bg); padding: 10px 16px 6px; border-bottom: 1px solid var(--line); }
-  .whoami { font-size: 13px; color: var(--muted); margin-bottom: 8px; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-  .whoami b { color: var(--text); }
+  /* ☰ menu: drops down under the button, on top of the page. */
+  .menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 220px; z-index: 10; background: var(--card); color: var(--text);
+          border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.18); padding: 4px 0; overflow: hidden; }
+  .menuwho { padding: 9px 14px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); line-height: 1.35; }
+  .menuwho b { color: var(--text); }
+  .menuitem { display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 14px; background: none; border: 0;
+              color: var(--text); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+  .menuitem:hover, .menuitem.on { background: var(--bg); }
+  .menuitem .mi { width: 20px; text-align: center; }
+  .menuitem.signout { border-top: 1px solid var(--line); color: var(--urgent-text); }
   .search { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
             background: var(--card); color: var(--text); font-size: 15px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0 4px; }
@@ -274,17 +282,21 @@
 </head>
 <body>
 <header>
+  <!-- One row at the top right: 🔴 📍 📌 (with numbers; hidden at 0) and the ☰ menu
+       (who is signed in, My profile, Settings for the Provost, Refresh, Sign out). -->
   <div class="hdr-btns">
     <div class="hrow">
-      <button class="refresh iconbtn" id="btnSettings" type="button" title="Settings" aria-label="Settings" hidden>⚙</button>
-      <button class="refresh iconbtn" id="btnProfile" type="button" title="My profile" aria-label="My profile" hidden>👤</button>
-      <button class="refresh iconbtn" id="refresh" type="button" title="Refresh" aria-label="Refresh">↻</button>
-    </div>
-    <!-- Below Refresh: 🔴 Urgent and 📌 Assigned with a number (hidden at 0). -->
-    <div class="hrow qrow">
       <button class="refresh iconbtn qbtn" id="btnUrgent" type="button" data-f="urgent" title="Urgent" aria-label="Urgent" hidden>🔴<span class="badge"></span></button>
       <button class="refresh iconbtn qbtn" id="btnUrgentTask" type="button" data-f="urgenttasks" title="Urgent tasks" aria-label="Urgent tasks" hidden>📍<span class="badge"></span></button>
       <button class="refresh iconbtn qbtn" id="btnMine" type="button" data-f="mine" title="Assigned" aria-label="Assigned" hidden>📌<span class="badge"></span></button>
+      <button class="refresh iconbtn" id="btnMenu" type="button" title="Menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false" hidden>☰</button>
+    </div>
+    <div class="menu" id="menu" role="menu" hidden>
+      <div class="menuwho" id="whoami"></div>
+      <button class="menuitem" id="btnProfile" type="button" role="menuitem" hidden><span class="mi">👤</span>My profile</button>
+      <button class="menuitem" id="btnSettings" type="button" role="menuitem" hidden><span class="mi">⚙</span>Settings</button>
+      <button class="menuitem" id="refresh" type="button" role="menuitem"><span class="mi">↻</span>Refresh</button>
+      <button class="menuitem signout" id="forget" type="button" role="menuitem"><span class="mi">⎋</span>Sign out</button>
     </div>
   </div>
   <h1>SWH Office Desk</h1>
@@ -292,7 +304,6 @@
   <div class="sub" id="sub">Loading…</div>
 </header>
 <div class="bar" id="bar" hidden>
-  <div class="whoami" id="whoami"></div>
   <input class="search" id="q" type="search" placeholder="Search ID, name, email, category, room, description or task">
   <div class="chips" id="chips"></div>
 </div>
@@ -302,7 +313,7 @@
   <button class="install-close" type="button" aria-label="Close">×</button>
 </div>
 <main id="list"><div class="empty">Loading…</div></main>
-<footer class="credit"><button class="linkbtn" id="forget" type="button">Sign out</button> · Developed by Dr Nazrul Islam</footer>
+<footer class="credit">Developed by Dr Nazrul Islam</footer>
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
@@ -892,7 +903,7 @@
     });
   }
   function showWho() {
-    $('whoami').innerHTML = 'Signed in as <b>' + esc(ME.label) + '</b> (' + esc(ME.user || '') + ')' + (NAME ? ' — ' + esc(NAME) : '');
+    $('whoami').innerHTML = 'Signed in as <b>' + esc(ME.label) + '</b>' + (NAME ? '<br>' + esc(NAME) : '') + '<br>User name: ' + esc(ME.user || '');
   }
   function saveProfile(b) {
     var m = $('me-msg'), name = $('me-name').value.trim(), phone = $('me-phone').value.trim();
@@ -1203,7 +1214,7 @@
     var valid = validFilters();
     if (valid.indexOf(filter) < 0 && filter !== 'me' && filter !== 'settings') filter = defaultFilter();
     if (filter === 'settings' && !ME.canSettings) filter = defaultFilter();
-    $('btnProfile').hidden = !ME.hasProfile; $('btnSettings').hidden = !ME.canSettings;
+    $('btnProfile').hidden = !ME.hasProfile; $('btnSettings').hidden = !ME.canSettings; $('btnMenu').hidden = false;
     // Name and phone number must be set before anything else: My profile opens right after signing in
     // (not after every save, so the page does not jump there).
     if (firstLoad && ME.hasProfile && (!ME.profile || !ME.profile.name || !ME.profile.phone)) filter = 'me';
@@ -1225,7 +1236,7 @@
 
   function signIn(message) {
     ME = null; all = []; tasks = []; $('bar').hidden = true;
-    $('btnProfile').hidden = true; $('btnSettings').hidden = true; $('btnUrgent').hidden = true; $('btnUrgentTask').hidden = true; $('btnMine').hidden = true;
+    $('btnProfile').hidden = true; $('btnSettings').hidden = true; $('btnUrgent').hidden = true; $('btnUrgentTask').hidden = true; $('btnMine').hidden = true; $('btnMenu').hidden = true; showMenu(false);
     $('sub').textContent = 'Sign in';
     $('list').innerHTML =
       '<form class="card keycard" id="codeform">' +
@@ -1535,14 +1546,19 @@
       filter = filter === f ? defaultFilter() : f; openPanel = null; render(); window.scrollTo(0, 0);
     });
   });
+  // ☰ menu: opens under the button; closes on a pick, a tap elsewhere or Esc.
+  function showMenu(open) { $('menu').hidden = !open; $('btnMenu').setAttribute('aria-expanded', open ? 'true' : 'false'); $('btnMenu').classList.toggle('on', open); }
+  $('btnMenu').addEventListener('click', function(e) { e.stopPropagation(); showMenu($('menu').hidden); });
+  $('menu').addEventListener('click', function(e) { if (e.target.closest('.menuitem')) showMenu(false); });
+  document.addEventListener('click', function(e) { if (!$('menu').hidden && !e.target.closest('#menu, #btnMenu')) showMenu(false); });
+  document.addEventListener('keydown', function(e) { if (e.key === 'Escape') showMenu(false); });
   $('btnProfile').addEventListener('click', function() {
     if (!ME) return;
-    filter = filter === 'me' && ME.profile && ME.profile.name && ME.profile.phone ? defaultFilter() : 'me';
-    openPanel = null; render(); window.scrollTo(0, 0);
+    filter = 'me'; openPanel = null; render(); window.scrollTo(0, 0);
   });
   $('btnSettings').addEventListener('click', function() {
     if (!ME || !ME.canSettings) return;
-    if (filter === 'settings') filter = defaultFilter(); else { SETTINGS = null; filter = 'settings'; }
+    SETTINGS = null; filter = 'settings';
     openPanel = null; render(); window.scrollTo(0, 0);
   });
   $('forget').addEventListener('click', function () {
