@@ -1,8 +1,8 @@
 {
   "id": "./",
-  "name": "SWH Requisition System",
-  "short_name": "SWH Requisition",
-  "description": "Submit and track Suhrawardy Hall requests and complaints.",
+  "name": "SWH HallCare",
+  "short_name": "HallCare",
+  "description": "SWH HallCare: report problems in Suhrawardy Hall, BUET and follow their progress.",
   "start_url": "./resident.html",
   "scope": "./resident",
   "display": "standalone",
