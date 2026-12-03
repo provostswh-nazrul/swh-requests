@@ -287,6 +287,8 @@
   body { overscroll-behavior: none; overflow-x: hidden; -webkit-tap-highlight-color: transparent; touch-action: pan-y; }
   button, .chip, .tab, .histbtn, label { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
   input, select, textarea { font-size: 16px !important; }
+  /* Codes show as dots without being "password" boxes, so iPhone does not open its password AutoFill (Face ID). */
+  input.secret { -webkit-text-security: disc; text-security: disc; }
   /* Smoother scrolling in Safari: the sticky header on its own layer; crisp text. */
   body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
   header { -webkit-transform: translateZ(0); transform: translateZ(0); }</style>
@@ -888,8 +890,8 @@
     return '<div class="card"><b>My sign-in code</b>' + banner +
       '<p class="hint" style="font-size:13px;color:var(--muted)">Choose your own 6 digits, or let the app make one. Your user name stays <b>' + esc(ME.user || '') +
       '</b>. If you forget your code, the Provost can give you a new one.</p>' +
-      '<label for="my-code">New code (6 digits)</label><input class="who" id="my-code" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="••••••">' +
-      '<label for="my-code2">Type it again</label><input class="who" id="my-code2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="••••••">' +
+      '<label for="my-code">New code (6 digits)</label><input class="who secret" id="my-code" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="••••••">' +
+      '<label for="my-code2">Type it again</label><input class="who secret" id="my-code2" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" placeholder="••••••">' +
       '<button type="button" class="save" data-act="mycode-save">Save new code</button>' +
       '<button type="button" class="save alt" data-act="mycode-gen">Make a code for me</button>' +
       '<button type="button" class="save alt" data-act="mycode-cancel">Cancel (keep my code)</button><div class="msg" id="my-code-msg"></div></div>';
@@ -991,7 +993,7 @@
         html += '<select class="who" id="' + id + '"><option value="">' + esc('Default' + (s.def ? ' (' + s.def + ')' : '')) + '</option>' +
           s.options.map(function(o) { return '<option' + (o === s.value ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
       } else if (s.type === 'code') {
-        html += '<div style="display:flex;gap:8px;align-items:center"><input class="who" id="' + id + '" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" style="flex:1" placeholder="' +
+        html += '<div style="display:flex;gap:8px;align-items:center"><input class="who secret" id="' + id + '" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" style="flex:1" placeholder="' +
           esc(s.isSet ? 'Set. Type 6 digits to change it' : (s.def ? 'Default ' + s.def + '. Type 6 digits to change it' : 'Not set. Type 6 digits')) + '">' +
           '<button type="button" class="toggle" style="width:auto;flex:0 0 auto;margin:0;padding:6px 12px" data-act="gen-code" data-for="' + id + '">Generate</button></div>';
       } else {
@@ -1274,10 +1276,10 @@
       '<form class="card keycard" id="codeform">' +
       '<p>' + esc(message || 'Enter your user name (or the email in your profile) and your 6-digit code. They are remembered on this phone.') + '</p>' +
       '<label for="userin">User name or email</label>' +
-      '<input class="who" id="userin" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" ' +
+      '<input class="who" id="userin" name="swh-desk-user" autocomplete="off" data-lpignore="true" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="next" ' +
         'value="' + esc(ls('swhDeskUser')) + '" placeholder="e.g. supervisor">' +
       '<label for="codein">Code</label>' +
-      '<input class="who" id="codein" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" enterkeyhint="go" placeholder="6 digits">' +
+      '<input class="who secret" id="codein" name="swh-desk-pin" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" data-lpignore="true" enterkeyhint="go" placeholder="6 digits">' +
       '<button type="submit" class="save" id="codesave">Sign in</button><div class="msg signinmsg" id="codemsg" role="alert"></div>' +
       '</form>';
     if (error) { $('codemsg').textContent = error; $('codein').focus(); }
@@ -1445,7 +1447,7 @@
     if (act === 'mycode-cancel') { MYCODE_OPEN = false; render(); return; }
     if (act === 'gen-code') {
       var gi = $(b.getAttribute('data-for'));
-      gi.value = String(Math.floor(100000 + Math.random() * 900000)); gi.type = 'text';
+      gi.value = String(Math.floor(100000 + Math.random() * 900000)); gi.classList.remove('secret');   // show the new code
       return;
     }
     if (act === 'settings-save') { saveSettings(b); return; }
