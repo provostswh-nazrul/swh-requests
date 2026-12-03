@@ -505,15 +505,21 @@
       if (/^\d{4}-\d{2}-\d{2}/.test(line) || !all.length) all.push(line); else all[all.length - 1] += '\n' + line;
     });
     if (!all.length) return '';
-    var lastCmt = -1; all.forEach(function(e, i) { if (/ (comment|query): /.test(e)) lastCmt = i; });
-    var hidden = 0;
-    var lines = all.map(function(e, i) {
-      var keep = i === all.length - 1 || i === lastCmt; if (!keep) hidden++;
-      return '<div class="h' + (/ (comment|query): /.test(e) ? ' hcmt' : '') + (keep ? '' : ' old') + '">' + histText(e) + '</div>';
-    });
-    // The History button sits just above the latest entry.
-    var btn = hidden ? '<button type="button" class="histbtn" data-n="' + all.length + '">History (' + all.length + ') ▾</button>' : '';
-    return '<div class="updates">' + lines.slice(0, -1).join('') + btn + lines[lines.length - 1] + '</div>';
+    // Folded: the Provost / AP comments and questions (the last 3, highlighted) and the last entry that is not an
+    // assignment ("assigned to", "forwarded to", Urgent mark), with "History (n) ▾" at the top.
+    // Open: everything, with "Hide history ▴" at the top.
+    var isCmt = function(e) { return / (comment|query): /.test(e); };
+    var isAssign = function(e) { return / assigned to | forwarded to | marked it Urgent| removed the Urgent mark/.test(e); };
+    var cmts = [], lastWork = -1;
+    all.forEach(function(e, i) { if (isCmt(e)) cmts.push(i); else if (!isAssign(e)) lastWork = i; });
+    if (lastWork < 0 && !cmts.length) lastWork = all.length - 1;
+    var keep = cmts.slice(-3); if (lastWork >= 0) keep.push(lastWork);
+    var line = function(e) { return '<div class="h' + (isCmt(e) ? ' hcmt' : '') + '">' + histText(e) + '</div>'; };
+    var shown = all.filter(function(e, i) { return keep.indexOf(i) >= 0; }).map(line);
+    if (shown.length === all.length) return '<div class="updates">' + all.map(line).join('') + '</div>';
+    return '<div class="updates"><div class="hfold"><button type="button" class="histbtn" data-h="open">History (' + all.length + ') ▾</button>' +
+      shown.join('') + '</div>' +
+      '<div class="hfull" hidden><button type="button" class="histbtn" data-h="close">Hide history ▴</button>' + all.map(line).join('') + '</div></div>';
   }
   // Overdue (open overdueDays+ days, not resolved): ask the hall office about the delay, once a day.
   function queryHtml(r, overdueDays) {
@@ -548,8 +554,8 @@
     var hh = e.target.closest('.updates .h');
     if (hh && hh.querySelector('.ht')) { hh.classList.toggle('showtime'); return; }
     var b = e.target.closest('.histbtn'); if (!b) return;
-    var open = b.closest('.updates').classList.toggle('open');
-    b.textContent = open ? 'Hide history ▴' : 'History (' + b.getAttribute('data-n') + ') ▾';
+    var up = b.closest('.updates'), open = b.getAttribute('data-h') === 'open';
+    up.querySelector('.hfold').hidden = open; up.querySelector('.hfull').hidden = !open;
   });
   $('t-verify-btn').addEventListener('click', function() {
     var code = $('t-verify-code').value.replace(/\D/g, '');

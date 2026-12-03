@@ -108,12 +108,18 @@
   .pill.pvurgent { background: var(--urgent-text); color: var(--card); }
   /* Assigned / forwarded (open): a purple stripe inside the left edge; "You" tag filled. */
   .card.asg { box-shadow: inset 4px 0 0 var(--pv); }
+  /* Urgent office task: 📍 amber tag and frame (an urgent requisition is red). */
+  .card.task.turgent { border: 2px solid var(--stale-line); }
+  .pill.turgent { background: var(--stale-line); color: var(--stale-badge-text); }
+  .replies .hcmt { background: var(--progress-bg); color: var(--progress-text); border-radius: 6px; padding: 2px 6px; }
+  .replies .histbtn { display: block; }
   .pill.tag.mine { background: var(--pv); color: var(--pv-text); }
   /* Header icons 🔴 Urgent / 📌 Assigned with a number badge; shown only when there is something. */
   .refresh.qbtn { position: relative; font-size: 13px; padding: 4px 7px; }
   .qbtn .badge { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
                  background: #fff; color: #a3261c; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; }
   #btnMine .badge { color: #5b3cc4; }
+  #btnUrgentTask .badge { color: #9a6700; }
   /* Narrow phones: Refresh becomes ↻ so the title stays on one line. */
   #refresh .ricon { display: none; }
   @media (max-width: 400px) { .hdr-btns .hrow { gap: 4px; } }
@@ -277,6 +283,7 @@
     <!-- Below Refresh: 🔴 Urgent and 📌 Assigned with a number (hidden at 0). -->
     <div class="hrow">
       <button class="refresh iconbtn qbtn" id="btnUrgent" type="button" data-f="urgent" title="Urgent" aria-label="Urgent" hidden>🔴<span class="badge"></span></button>
+      <button class="refresh iconbtn qbtn" id="btnUrgentTask" type="button" data-f="urgenttasks" title="Urgent tasks" aria-label="Urgent tasks" hidden>📍<span class="badge"></span></button>
       <button class="refresh iconbtn qbtn" id="btnMine" type="button" data-f="mine" title="Assigned" aria-label="Assigned" hidden>📌<span class="badge"></span></button>
     </div>
   </div>
@@ -415,10 +422,12 @@
   function mineName() {
     return ME.role === 'provost' || isAp(ME.role) ? 'Assigned' : 'For me';
   }
-  function quickList() {         // the quick line under the tabs; only items with something in them
-    if (!ME || !ME.seesRequisitions) return [];
-    var c = [['urgent', '🔴 Urgent']];
-    if (!ME.viewOnly) c.push(['mine', '📌 ' + mineName()]);
+  function quickList() {         // the header icons; only those with something in them
+    if (!ME) return [];
+    var c = [];
+    if (ME.seesRequisitions) c.push(['urgent', '🔴 Urgent']);
+    if (ME.canTasks) c.push(['urgenttasks', '📍 Urgent tasks']);
+    if (ME.seesRequisitions && !ME.viewOnly) c.push(['mine', '📌 ' + mineName()]);
     return c.filter(function(x) { return filter === x[0] || countFor(x[0]) > 0; });
   }
   function chipList() {          // main tabs
@@ -438,7 +447,7 @@
     return c;
   }
   function validFilters() {
-    return chipList().concat(minorList()).map(function(c) { return c[0]; })
+    return chipList().concat(minorList()).map(function(c) { return c[0]; }).concat(ME && ME.canTasks ? ['urgenttasks'] : [])
       .concat(ME && ME.seesRequisitions ? OPEN_SUBS.map(function(s) { return s[0]; }).concat(['mine', 'urgent', 'new']) : []);
   }
   // Cards listed under "New for you" stay in that list after they are marked seen (until you leave it).
@@ -450,6 +459,7 @@
   function countFor(f) {
     if (f === 'open') return all.filter(onTrack).length;
     if (f === 'urgent') return all.filter(isUrgentOpen).length;
+    if (f === 'urgenttasks') return tasks.filter(function(t) { return taskOpenForMe(t) && t.urgent; }).length;
     if (f === 'delayed') return all.filter(function(r) { return ageGroup(r) !== 'other'; }).length + delayedTasks().length;
     if (f === 'mine') return all.filter(isMine).length;
     if (f === 'tasks') return tasks.filter(taskOpenForMe).length;
@@ -478,7 +488,7 @@
     $('chips').innerHTML = html;
     // Header icons: 🔴 Urgent and 📌 Assigned / For me with a number; hidden at 0 (unless open).
     var quick = quickList().map(function(c) { return c[0]; });
-    [['urgent', 'btnUrgent', 'Urgent'], ['mine', 'btnMine', mineName()]].forEach(function(x) {
+    [['urgent', 'btnUrgent', 'Urgent requisitions'], ['urgenttasks', 'btnUrgentTask', 'Urgent tasks'], ['mine', 'btnMine', mineName()]].forEach(function(x) {
       var b = $(x[1]), show = quick.indexOf(x[0]) >= 0;
       b.hidden = !show;
       b.classList.toggle('on', filter === x[0]);
@@ -565,20 +575,28 @@
     var m = /^(.*?),? (\d{1,2}:\d{2}(?: ?[AP]M)?)$/i.exec(at);
     return m ? '<span class="hd">' + esc(m[1]) + '</span><span class="ht">, ' + esc(m[2]) + '</span>' : esc(at);
   }
+  // Assignment-type entries (assigned / forwarded / Urgent mark): kept in the full history, not in the folded view.
+  function isAssignEntry(e) { return / assigned to | forwarded to | marked it Urgent| removed the Urgent mark/.test(e); }
+  // Folded history: the Provost / AP comments and student questions (the last 3, highlighted) and the last
+  // entry that is not an assignment, in order. "History (n) ▾" is at the top; when the
+  // history is open, "Hide history ▴" is at the top.
+  function foldHistory(all, isCmt, isAssign, open) {
+    if (open) return all;
+    var cmts = [], lastWork = -1;
+    all.forEach(function(e, i) { if (isCmt(e)) cmts.push(i); else if (!isAssign(e)) lastWork = i; });
+    if (lastWork < 0 && !cmts.length) lastWork = all.length - 1;           // only assignments: show the last one
+    var keep = cmts.slice(-3); if (lastWork >= 0) keep.push(lastWork);
+    return all.filter(function(e, i) { return keep.indexOf(i) >= 0; });
+  }
   function historyHtml(r) {
     var all = historyEntries(r.adminUpdate);
     if (!all.length) return '';
-    // Folded: the latest Provost / AP comment (if any) and the latest entry, in order; open: everything.
-    var open = !!openHist[r.id], shown = all;
-    if (!open) {
-      var lastCmt = -1; all.forEach(function(e, i) { if (/ (comment|query): /.test(e)) lastCmt = i; });
-      shown = all.filter(function(e, i) { return i === all.length - 1 || i === lastCmt; });
-    }
-    var line = function(e) { return '<div class="h' + (/ (comment|query): /.test(e) ? ' hcmt' : '') + '">' + histText(e) + '</div>'; };
-    // The History button sits just above the latest entry.
-    var btn = all.length > shown.length || open ? '<button type="button" class="histbtn" data-act="hist">' +
-      (open ? 'Hide history ▴' : 'History (' + all.length + ') ▾') + '</button>' : '';
-    return '<div class="note">' + shown.slice(0, -1).map(line).join('') + btn + line(shown[shown.length - 1]) + '</div>';
+    var isCmt = function(e) { return / (comment|query): /.test(e); };
+    var open = !!openHist[r.id], shown = foldHistory(all, isCmt, isAssignEntry, open);
+    var line = function(e) { return '<div class="h' + (isCmt(e) ? ' hcmt' : '') + '">' + histText(e) + '</div>'; };
+    if (open) return '<div class="note"><button type="button" class="histbtn" data-act="hist">Hide history ▴</button>' + all.map(line).join('') + '</div>';
+    var btn = all.length > shown.length ? '<button type="button" class="histbtn" data-act="hist">History (' + all.length + ') ▾</button>' : '';
+    return '<div class="note">' + btn + shown.map(line).join('') + '</div>';   // History (n) at the top, like Hide history
   }
   function card(r) {
     var days = r.status === 'Resolved' || r.daysOpen === '' ? '' :
@@ -696,13 +714,19 @@
     var age = taskAge(t);
     var tdays = t.status === 'Done' || t.daysOpen === '' || t.daysOpen == null ? '' :
       ' · ' + (t.daysOpen === 0 ? 'today' : t.daysOpen + (t.daysOpen === 1 ? ' day' : ' days'));
-    var html = '<div class="card task ' + age + '" data-task="' + esc(t.id) + '"' + (toMe && !t.seen[ME.role] ? ' data-unseen="1"' : '') + '>' +
+    var urgentT = !!t.urgent && t.status !== 'Done';
+    // Created "2026-12-03 14:05": the date only; tap the top line to see the time.
+    var cm = /^(\d{4}-\d{2}-\d{2}) (\d{1,2}:\d{2})$/.exec(t.created || '');
+    var createdHtml = cm ? '<span class="hd">' + cm[1] + '</span><span class="ht"> ' + cm[2] + '</span>' : esc(t.created);
+    var html = '<div class="card task ' + age + (urgentT ? ' turgent' : '') + '" data-task="' + esc(t.id) + '"' + (toMe && !t.seen[ME.role] ? ' data-unseen="1"' : '') + '>' +
       '<div class="top"><span class="id">' + esc(t.id) + '</span>' +
       '<span class="pill ' + (t.status === 'Done' ? 'done' : 'open') + '">' + esc(t.status) + '</span>' +
+      // Urgent office task: 📍 and amber, unlike an urgent requisition (red frame, "Urgent · Provost").
+      (urgentT ? '<span class="pill turgent">📍 Urgent task</span>' : '') +
       (age === 'overdue' ? '<span class="pill flag-overdue">Overdue</span>' : age === 'stale' ? '<span class="pill flag-stale">Not started</span>' : '') +
       (toMe && !t.seen[ME.role] ? '<span class="pill pv">New for you</span>' : '') +
       (pending['t:' + t.id] ? '<span class="pill saving">Saving…</span>' : '') +
-      '<span class="days">' + esc(t.created + tdays) + '</span></div>' +
+      '<span class="days">' + createdHtml + esc(tdays) + '</span></div>' +
       '<div class="title">' + esc(t.title) + '</div>' +
       (t.verbal ? '<div class="fromto"><span class="pill tag">Verbal order</span> from the ' + esc(t.orderedByLabel || label(t.orderedBy)) +
           ' · added by ' + esc(t.fromLabel) + (t.fromName ? ' (' + esc(t.fromName) + ')' : '') + '</div>' :
@@ -722,10 +746,17 @@
       }).join(' · ') + '</div></div>';
     }
     if (t.replies.length) {
-      html += '<div class="replies">' + t.replies.map(function(x) {
-        return '<div><b>' + esc(shortLabel(x.by)) + '</b> · ' + atText(x.at) + ': ' +
+      // Folded like the requisition history: Provost / AP replies (highlighted) and the last reply that is not a forward.
+      var isBoss = function(x) { return x.by === 'provost' || isAp(x.by); };
+      var topen = !!openHist['t:' + t.id];
+      var shownR = foldHistory(t.replies, isBoss, function(x) { return !!x.forward; }, topen);
+      var rline = function(x) {
+        return '<div' + (isBoss(x) ? ' class="hcmt"' : '') + '><b>' + esc(shortLabel(x.by)) + '</b> · ' + atText(x.at) + ': ' +
           (x.done ? '✅ ' : x.part ? '◐ ' : x.reopen ? '↩ ' : x.forward ? '↪ ' : '') + esc(x.text) + '</div>';
-      }).join('') + '</div>';
+      };
+      var tbtn = topen ? '' : t.replies.length > shownR.length ? '<button type="button" class="histbtn" data-act="thist">History (' + t.replies.length + ') ▾</button>' : '';
+      html += '<div class="replies">' + (topen ? '<button type="button" class="histbtn" data-act="thist">Hide history ▴</button>' + t.replies.map(rline).join('') :
+        tbtn + shownR.map(rline).join('')) + '</div>';
     }
     if (openPanel === 'reply:' + t.id) {
       html += '<div class="panel"><label for="r-' + esc(t.id) + '">Reply</label>' +
@@ -793,6 +824,7 @@
       '<label>For</label>' + checks('nt', ME.taskTargets) +
       '<label for="nt-title">Title</label><input class="who" id="nt-title" maxlength="150" placeholder="e.g. Check the water tank on the roof">' +
       '<label for="nt-details">Details (optional)</label><textarea id="nt-details"></textarea>' +
+      '<div class="checks" style="margin-top:10px"><label><input type="checkbox" id="nt-urgent"> <b>Urgent</b>&nbsp;📍</label></div>' +
       alsoEmail('nt-email', 'nobody is emailed unless picked here') +
       '<button type="button" class="save pvs" data-act="task-create">Send task</button>' +
       '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="ntmsg"></div></div></div>';
@@ -1027,7 +1059,30 @@
   }
 
   // ---- Drawing ----
-  function render() { drawList(); fillDrafts(); autoSeen(); reloadIfDue(); }
+  // Redrawing (after a save, a reload or a "seen") keeps the same card at the same place on the screen, so
+  // the page does not jump. The card just saved is preferred; otherwise the first card on screen.
+  var anchorKey = '';
+  function cardKey(el) { return el.getAttribute('data-task') ? 't:' + el.getAttribute('data-task') : 'r:' + el.getAttribute('data-id'); }
+  function cardByKey(k) {
+    return document.querySelector(k.charAt(0) === 't' ? '#list .card[data-task="' + k.slice(2) + '"]' : '#list .card[data-id="' + k.slice(2) + '"]');
+  }
+  function screenAnchor() {
+    if (!ME) return null;
+    var top = document.querySelector('header').getBoundingClientRect().bottom, el = anchorKey && cardByKey(anchorKey);   // below the sticky header
+    if (el) { var r0 = el.getBoundingClientRect(); if (r0.bottom > top && r0.top < window.innerHeight) return { key: anchorKey, top: r0.top, f: filter }; }
+    var cards = document.querySelectorAll('#list .card[data-id], #list .card[data-task]');
+    for (var i = 0; i < cards.length; i++) {
+      var r = cards[i].getBoundingClientRect();
+      if (r.bottom > top + 10) return { key: cardKey(cards[i]), top: r.top, f: filter };
+    }
+    return null;
+  }
+  function render() {
+    var a = screenAnchor();
+    drawList(); fillDrafts();
+    if (a && a.f === filter) { var el = cardByKey(a.key); if (el) window.scrollBy(0, el.getBoundingClientRect().top - a.top); }
+    autoSeen(); reloadIfDue();
+  }
   function drawList() {
     if (!ME) return;
     drawChips();
@@ -1059,6 +1114,13 @@
       var doneT = tasks.filter(function(t) { return taskDoneForMe(t) && taskHit(t); })
         .sort(function(a, b) { return String(b.doneText).localeCompare(String(a.doneText)); });   // newest done first
       list.innerHTML = top + (doneT.length ? doneT.map(taskCard).join('') : '<div class="empty">' + (q ? 'No done tasks match.' : 'No done tasks.') + '</div>');
+      return;
+    }
+    // 📍 Urgent tasks (header): the open urgent office tasks, with ← Back.
+    if (filter === 'urgenttasks') {
+      var ut = tasks.filter(function(t) { return taskOpenForMe(t) && t.urgent && taskHit(t); });
+      list.innerHTML = back + top + '<div class="group">📍 Urgent tasks <span class="gn">' + ut.length + '</span></div>' +
+        (ut.length ? ut.map(taskCard).join('') : '<div class="empty">No urgent tasks.</div>');
       return;
     }
     if (filter === 'tasks') {
@@ -1133,6 +1195,7 @@
     if (data.overdueDays > 0) OVERDUE_DAYS = data.overdueDays;
     if (data.notStartedDays > 0) STALE_RECEIVED_DAYS = data.notStartedDays;
     if (typeof data.taskKeepDays === 'number') TASK_KEEP_DAYS = data.taskKeepDays;
+    var firstLoad = !ME;                 // right after signing in (not the reloads after a save)
     ME = data.me; LABELS = data.labels || {}; SUGGEST = data.emailSuggestions || SUGGEST;
     all = data.requests || []; tasks = data.tasks || [];
     NAME = ME.profile && ME.profile.name ? ME.profile.name : '';      // the name always comes from the profile
@@ -1141,8 +1204,9 @@
     if (valid.indexOf(filter) < 0 && filter !== 'me' && filter !== 'settings') filter = defaultFilter();
     if (filter === 'settings' && !ME.canSettings) filter = defaultFilter();
     $('btnProfile').hidden = !ME.hasProfile; $('btnSettings').hidden = !ME.canSettings;
-    // Name and phone number must be set before anything else.
-    if (ME.hasProfile && (!ME.profile || !ME.profile.name || !ME.profile.phone)) filter = 'me';
+    // Name and phone number must be set before anything else: My profile opens right after signing in
+    // (not after every save, so the page does not jump there).
+    if (firstLoad && ME.hasProfile && (!ME.profile || !ME.profile.name || !ME.profile.phone)) filter = 'me';
     $('bar').hidden = false;
     showWho();
     var open = all.filter(function(r) { return r.status !== 'Resolved'; });
@@ -1161,7 +1225,7 @@
 
   function signIn(message) {
     ME = null; all = []; tasks = []; $('bar').hidden = true;
-    $('btnProfile').hidden = true; $('btnSettings').hidden = true; $('btnUrgent').hidden = true; $('btnMine').hidden = true;
+    $('btnProfile').hidden = true; $('btnSettings').hidden = true; $('btnUrgent').hidden = true; $('btnUrgentTask').hidden = true; $('btnMine').hidden = true;
     $('sub').textContent = 'Sign in';
     $('list').innerHTML =
       '<form class="card keycard" id="codeform">' +
@@ -1233,6 +1297,7 @@
     var list = o.kind === 'r' ? all : o.kind === 't' ? tasks : null;
     var item = list ? list.filter(function(x) { return x.id === o.id; })[0] : null;
     var before = item ? copyOf(item) : null, key = o.kind + ':' + o.id;
+    if (o.kind && o.id !== 'New') anchorKey = key;          // keep this card in place on the screen
     if (o.apply) o.apply(item);
     pending[key] = true; delete drafts[o.panel]; openPanel = null; render();
     o.call().then(function (res) {
@@ -1300,7 +1365,13 @@
     var b = e.target.closest('[data-act]');
     if (!b) return;
     var act = b.getAttribute('data-act');
-    if (act === 'go') { filter = b.getAttribute('data-f') || defaultFilter(); openPanel = null; render(); window.scrollTo(0, 0); return; }
+    if (act === 'go') {
+      filter = b.getAttribute('data-f') || defaultFilter(); openPanel = null; anchorKey = ''; render(); window.scrollTo(0, 0);
+      // From the 🔔 / 📋 banner: bring the first new card into view.
+      var nu = document.querySelector('#list .card[data-unseen="1"]');
+      if (nu && (filter === 'tasks' || filter === 'new')) nu.scrollIntoView({ block: 'center' });
+      return;
+    }
     if (act === 'close') { delete drafts[openPanel]; openPanel = null; render(); return; }
     if (act === 'signin-own') { CODE = ''; ls('swhDeskLogin', ''); openPanel = null; filter = ''; signIn('Enter your own user name and 6-digit code to change a status.'); return; }
     if (act === 'open-newtask') { openPanel = 'newtask'; render(); return; }
@@ -1339,20 +1410,21 @@
       var both = to.indexOf('supervisor') >= 0 && to.indexOf('uda') >= 0;   // both ticked = one task for both
       if (!to.length) { m.textContent = 'Choose who the task is for.'; return; }
       if (!title) { m.textContent = 'Please give the task a title.'; return; }
-      var alsoEm = $('nt-email').value.trim();
+      var alsoEm = $('nt-email').value.trim(), urgentT = !!($('nt-urgent') && $('nt-urgent').checked);
       var temp = { id: 'New', title: title, details: details, status: 'Open', from: ME.role, fromName: NAME, fromLabel: ME.label,
-                   to: to, toLabels: to.map(label), created: 'just now', seen: {}, replies: [], forwards: [], daysOpen: 0, started: false };
+                   to: to, toLabels: to.map(label), created: 'just now', seen: {}, replies: [], forwards: [], daysOpen: 0, started: false, urgent: urgentT };
       saveInBackground({ kind: 't', id: 'New', panel: 'newtask', field: 'nt-title', value: title, msgId: 'ntmsg',
         apply: function () { tasks.unshift(temp); },
         undo: function () { var i = tasks.indexOf(temp); if (i >= 0) tasks.splice(i, 1); },
         call: function () { return swhApi('deskTaskCreate', { code: CODE, targets: to, title: title, details: details, name: NAME,
-          bothUdaSupervisor: both, alsoEmail: alsoEm }); },
+          bothUdaSupervisor: both, alsoEmail: alsoEm, urgent: urgentT }); },
         after: function (res) { var tid = /T-\d+/.exec(res.message || ''); if (tid) temp.id = tid[0]; } });
       return;
     }
     var tc = b.closest('[data-task]');
     if (tc) {
       var tid = tc.getAttribute('data-task');
+      if (act === 'thist') { openHist['t:' + tid] = !openHist['t:' + tid]; render(); return; }
       if (act === 'open-reply') { openPanel = 'reply:' + tid; render(); return; }
       if (act === 'open-fwd') { openPanel = 'fwd:' + tid; render(); return; }
       if (act === 'task-forward') {
@@ -1451,12 +1523,12 @@
   $('q').addEventListener('input', render);
   // Tap a history entry to show / hide its clock time (on the page only; no request to the server).
   $('list').addEventListener('click', function(e) {
-    var h = e.target.closest('.note .h, .log > div, .replies > div, .partbox');
+    var h = e.target.closest('.note .h, .log > div, .replies > div, .partbox, .card.task > .top');
     if (h && h.querySelector('.ht')) h.classList.toggle('showtime');
   });
   $('refresh').addEventListener('click', function() { openPanel = null; load(true); });
   // 🔴 / 📌 in the header: list just those cards; tap again to go back.
-  ['btnUrgent', 'btnMine'].forEach(function(id) {
+  ['btnUrgent', 'btnUrgentTask', 'btnMine'].forEach(function(id) {
     $(id).addEventListener('click', function() {
       if (!ME) return;
       var f = $(id).getAttribute('data-f');
