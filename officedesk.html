@@ -152,6 +152,10 @@
   .checks label { display: flex; align-items: center; gap: 6px; margin: 0; padding: 7px 10px; border: 1px solid var(--line);
                   border-radius: 10px; color: var(--text); font-size: 14px; cursor: pointer; background: var(--card); }
   .checks input { width: 18px; height: 18px; margin: 0; }
+  .checks .chk { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 4px; }
+  .checks .callbtn { border: 0; background: none; padding: 4px; font-size: 15px; cursor: pointer; line-height: 1; }
+  .checks .callinfo { flex-basis: 100%; font-size: 13px; color: var(--muted); padding: 0 4px 2px; }
+  .checks .callinfo a { color: var(--brand); font-weight: 600; }
   textarea, .who { width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 10px;
                    background: var(--bg); color: var(--text); font: inherit; }
   textarea { min-height: 70px; resize: vertical; }
@@ -449,7 +453,12 @@
   // ---- Requisition card ----
   function checks(name, targets) {
     return '<div class="checks">' + targets.map(function(t) {
-      return '<label><input type="checkbox" name="' + esc(name) + '" value="' + esc(t.role) + '"> ' + esc(t.label) + '</label>';
+      // Assign panel: short name (AP-Maintenance …) and a small 📞 that shows the person's name and number.
+      var call = t.short && (t.name || t.phone) ? '<button type="button" class="callbtn" data-act="who" title="Name and phone">📞</button>' +
+        '<span class="callinfo" hidden>' + esc(t.name || t.short) + (t.phone ? ' · <a href="tel:' + esc(String(t.phone).replace(/[^\d+]/g, '')) +
+        '">' + esc(t.phone) + '</a>' : ' · phone not set') + '</span>' : '';
+      return '<span class="chk"><label title="' + esc(t.label) + '"><input type="checkbox" name="' + esc(name) + '" value="' + esc(t.role) + '"> ' +
+        esc(t.short || t.label) + '</label>' + call + '</span>';
     }).join('') + '</div>';
   }
   // "Also email": a dropdown of AP (Maintenance), AP (Union), AP (Mess), UDA (addresses from Script
@@ -500,11 +509,11 @@
       var lastCmt = -1; all.forEach(function(e, i) { if (/ comment: /.test(e)) lastCmt = i; });
       shown = all.filter(function(e, i) { return i === all.length - 1 || i === lastCmt; });
     }
-    return '<div class="note">' + shown.map(function(e) {
-      return '<div class="h' + (/ comment: /.test(e) ? ' hcmt' : '') + '">' + esc(e) + '</div>';
-    }).join('') +
-      (all.length > shown.length || open ? '<button type="button" class="histbtn" data-act="hist">' +
-        (open ? 'Hide history ▴' : 'History (' + all.length + ') ▾') + '</button>' : '') + '</div>';
+    var line = function(e) { return '<div class="h' + (/ comment: /.test(e) ? ' hcmt' : '') + '">' + esc(e) + '</div>'; };
+    // The History button sits just above the latest entry.
+    var btn = all.length > shown.length || open ? '<button type="button" class="histbtn" data-act="hist">' +
+      (open ? 'Hide history ▴' : 'History (' + all.length + ') ▾') + '</button>' : '';
+    return '<div class="note">' + shown.slice(0, -1).map(line).join('') + btn + line(shown[shown.length - 1]) + '</div>';
   }
   function card(r) {
     var days = r.status === 'Resolved' || r.daysOpen === '' ? '' :
@@ -1266,6 +1275,9 @@
     if (!c) return;
     var id = c.getAttribute('data-id');
     if (act === 'hist') { openHist[id] = !openHist[id]; render(); return; }
+    // 📞 beside a name in the Assign panel: show / hide that person's name and number (no re-render,
+    // so ticks and typed notes stay).
+    if (act === 'who') { var ci = b.nextElementSibling; if (ci) ci.hidden = !ci.hidden; return; }
     if (act === 'open-status') { openPanel = 'status:' + id; render(); }
     else if (act === 'open-comment') { openPanel = 'comment:' + id; render(); }
     else if (act === 'open-assign') { openPanel = 'assign:' + id; render(); }

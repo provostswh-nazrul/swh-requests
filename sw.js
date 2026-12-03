@@ -1,9 +1,9 @@
 // Service worker: keeps the app screens on the phone so they open instantly and
 // still open without internet. Requests to the Apps Script API are never cached.
 // When you change any file, raise the version number below so phones pick it up.
-var CACHE = 'swh-app-v42';
+var CACHE = 'swh-app-v45';
 var FILES = [
-  './', './index.html', './HallCare.html', './officedesk.html',
+  './', './index.html', './HallDesk.html', './officedesk.html',
   './config.js', './api.js', './install.js',
   './manifest.webmanifest', './manifest-supervisor.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png',
@@ -35,7 +35,7 @@ self.addEventListener('fetch', function (e) {
       caches.open(CACHE).then(function (c) { c.put(req, copy); });
       return res;
     }).catch(function () {
-      return caches.match(req, { ignoreSearch: true }).then(function (hit) { return hit || caches.match('./HallCare.html'); });
+      return caches.match(req, { ignoreSearch: true }).then(function (hit) { return hit || caches.match('./HallDesk.html'); });
     })
   );
 });
