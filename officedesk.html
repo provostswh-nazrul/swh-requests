@@ -53,7 +53,9 @@
   header .sub { font-size: 13px; opacity: .9; margin-top: 4px; }
   .refresh { background: transparent; border: 1px solid rgba(255,255,255,.6); color: var(--brand-text);
              border-radius: 8px; padding: 5px 10px; font-size: 13px; float: right; cursor: pointer; }
-  .hdr-btns { float: right; display: flex; gap: 6px; margin-left: 8px; }
+  .hdr-btns { float: right; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-left: 8px; }
+  .hdr-btns .hrow { display: flex; gap: 6px; }
+  .hdr-btns .hrow:empty, .hdr-btns .hrow:not(:has(button:not([hidden]))) { display: none; }
   .hdr-btns .refresh { float: none; }
   .refresh.iconbtn { font-size: 16px; padding: 3px 9px; line-height: 1.2; }
   .refresh.on { background: rgba(255,255,255,.25); }
@@ -114,7 +116,7 @@
   #btnMine .badge { color: #5b3cc4; }
   /* Narrow phones: Refresh becomes ↻ so the title stays on one line. */
   #refresh .ricon { display: none; }
-  @media (max-width: 400px) { .hdr-btns { gap: 4px; } .refresh.qbtn { padding: 4px 5px; } }
+  @media (max-width: 400px) { .hdr-btns .hrow { gap: 4px; } }
   /* Phones (up to 480px wide, e.g. iPhone Pro Max 430px): Refresh shows as ↻. */
   @media (max-width: 480px) {
     #refresh .rtxt { display: none; } #refresh .ricon { display: inline; font-size: 16px; line-height: 1.2; }
@@ -264,11 +266,16 @@
 <body>
 <header>
   <div class="hdr-btns">
-    <button class="refresh iconbtn qbtn" id="btnUrgent" type="button" data-f="urgent" title="Urgent" aria-label="Urgent" hidden>🔴<span class="badge"></span></button>
-    <button class="refresh iconbtn qbtn" id="btnMine" type="button" data-f="mine" title="Assigned" aria-label="Assigned" hidden>📌<span class="badge"></span></button>
-    <button class="refresh iconbtn" id="btnSettings" type="button" title="Settings" aria-label="Settings" hidden>⚙</button>
-    <button class="refresh iconbtn" id="btnProfile" type="button" title="My profile" aria-label="My profile" hidden>👤</button>
-    <button class="refresh" id="refresh" type="button" title="Refresh" aria-label="Refresh"><span class="rtxt">Refresh</span><span class="ricon">↻</span></button>
+    <div class="hrow">
+      <button class="refresh iconbtn" id="btnSettings" type="button" title="Settings" aria-label="Settings" hidden>⚙</button>
+      <button class="refresh iconbtn" id="btnProfile" type="button" title="My profile" aria-label="My profile" hidden>👤</button>
+      <button class="refresh" id="refresh" type="button" title="Refresh" aria-label="Refresh"><span class="rtxt">Refresh</span><span class="ricon">↻</span></button>
+    </div>
+    <!-- Below Refresh: 🔴 Urgent and 📌 Assigned with a number (hidden at 0). -->
+    <div class="hrow">
+      <button class="refresh iconbtn qbtn" id="btnUrgent" type="button" data-f="urgent" title="Urgent" aria-label="Urgent" hidden>🔴<span class="badge"></span></button>
+      <button class="refresh iconbtn qbtn" id="btnMine" type="button" data-f="mine" title="Assigned" aria-label="Assigned" hidden>📌<span class="badge"></span></button>
+    </div>
   </div>
   <h1>SWH Office Desk</h1>
   <div class="org">Suhrawardy Hall, BUET, Dhaka 1000</div>
