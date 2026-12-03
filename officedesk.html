@@ -1273,7 +1273,11 @@
     if (openPanel && !force) return;     // don't redraw while someone is typing
     if (!CODE) { if (!$('codein')) signIn(); return; }
     $('sub').textContent = 'Loading…';
-    swhApi('deskLoad', { code: CODE }).then(loaded, failed);
+    // An answer that arrives after Sign out (or after signing in as someone else) is ignored, so a load
+    // that was still running cannot sign the phone back in.
+    var sentWith = CODE;
+    swhApi('deskLoad', { code: CODE }).then(function (d) { if (CODE === sentWith) loaded(d); },
+                                            function (e) { if (CODE === sentWith) failed(e); });
   }
 
   // ---- Actions ----
