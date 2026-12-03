@@ -49,15 +49,20 @@
   /* iPhone status bar / Dynamic Island: the header's teal colour also fills the strip above it. */
   header::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 100px; background: var(--brand); }
   header h1 { margin: 0; font-size: 18px; font-weight: 600; }
-  header .org { font-size: 12px; opacity: .85; margin-top: 1px; }
-  header .sub { font-size: 13px; opacity: .9; margin-top: 4px; }
+  /* The two lines under the title: the same size and shade. */
+  header .org, header .sub { font-size: 12.5px; opacity: .9; margin-top: 2px; }
   .refresh { background: transparent; border: 1px solid rgba(255,255,255,.6); color: var(--brand-text);
              border-radius: 8px; padding: 5px 10px; font-size: 13px; float: right; cursor: pointer; }
-  .hdr-btns { float: right; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-left: 8px; }
-  .hdr-btns .hrow { display: flex; gap: 6px; }
+  /* position + z-index: the buttons stay above the header text lines (their opacity would otherwise put
+     them on top and take the taps meant for 🔴 📍 📌). */
+  .hdr-btns { float: right; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; margin-left: 8px;
+              position: relative; z-index: 3; }
+  .hdr-btns .hrow { display: flex; gap: 10px; }
   .hdr-btns .hrow:empty, .hdr-btns .hrow:not(:has(button:not([hidden]))) { display: none; }
   .hdr-btns .refresh { float: none; }
-  .refresh.iconbtn { font-size: 16px; padding: 3px 9px; line-height: 1.2; }
+  /* Every header icon (⚙ 👤 ↻ and 🔴 📍 📌): the same size. */
+  .hdr-btns .refresh.iconbtn { position: relative; display: inline-flex; align-items: center; justify-content: center;
+                               min-width: 36px; min-height: 30px; padding: 0 7px; font-size: 15px; line-height: 1; touch-action: manipulation; }
   .refresh.on { background: rgba(255,255,255,.25); }
   .fwdlink { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
   .fwdlink button { background: none; border: 0; padding: 0; color: var(--pv); text-decoration: underline; font: inherit; cursor: pointer; }
@@ -115,19 +120,14 @@
   .replies .histbtn { display: block; }
   .pill.tag.mine { background: var(--pv); color: var(--pv-text); }
   /* Header icons 🔴 Urgent / 📌 Assigned with a number badge; shown only when there is something. */
-  .refresh.qbtn { position: relative; font-size: 13px; padding: 4px 7px; }
-  .qbtn .badge { position: absolute; top: -6px; right: -6px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px;
-                 background: #fff; color: #a3261c; font-size: 11px; font-weight: 700; line-height: 17px; text-align: center; }
+  /* 🔴 📍 📌 row: wide gaps so a number badge never covers the next button. */
+
+  .qbtn .badge { position: absolute; top: -6px; right: -7px; pointer-events: none; min-width: 15px; height: 15px; padding: 0 3px; border-radius: 999px;
+                 background: #fff; color: #a3261c; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
   #btnMine .badge { color: #5b3cc4; }
   #btnUrgentTask .badge { color: #9a6700; }
   /* Narrow phones: Refresh becomes ↻ so the title stays on one line. */
-  #refresh .ricon { display: none; }
-  @media (max-width: 400px) { .hdr-btns .hrow { gap: 4px; } }
-  /* Phones (up to 480px wide, e.g. iPhone Pro Max 430px): Refresh shows as ↻. */
-  @media (max-width: 480px) {
-    #refresh .rtxt { display: none; } #refresh .ricon { display: inline; font-size: 16px; line-height: 1.2; }
-    #refresh { padding: 3px 8px; }
-  }
+  @media (max-width: 400px) { .hdr-btns .hrow { gap: 9px; } .hdr-btns .refresh.iconbtn { min-width: 34px; } }
   .smallacts { margin-top: 8px; font-size: 13.5px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
   .smallacts button { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; font: inherit; cursor: pointer; }
   .smallacts button.pvl { color: var(--pv); }
@@ -278,10 +278,10 @@
     <div class="hrow">
       <button class="refresh iconbtn" id="btnSettings" type="button" title="Settings" aria-label="Settings" hidden>⚙</button>
       <button class="refresh iconbtn" id="btnProfile" type="button" title="My profile" aria-label="My profile" hidden>👤</button>
-      <button class="refresh" id="refresh" type="button" title="Refresh" aria-label="Refresh"><span class="rtxt">Refresh</span><span class="ricon">↻</span></button>
+      <button class="refresh iconbtn" id="refresh" type="button" title="Refresh" aria-label="Refresh">↻</button>
     </div>
     <!-- Below Refresh: 🔴 Urgent and 📌 Assigned with a number (hidden at 0). -->
-    <div class="hrow">
+    <div class="hrow qrow">
       <button class="refresh iconbtn qbtn" id="btnUrgent" type="button" data-f="urgent" title="Urgent" aria-label="Urgent" hidden>🔴<span class="badge"></span></button>
       <button class="refresh iconbtn qbtn" id="btnUrgentTask" type="button" data-f="urgenttasks" title="Urgent tasks" aria-label="Urgent tasks" hidden>📍<span class="badge"></span></button>
       <button class="refresh iconbtn qbtn" id="btnMine" type="button" data-f="mine" title="Assigned" aria-label="Assigned" hidden>📌<span class="badge"></span></button>
