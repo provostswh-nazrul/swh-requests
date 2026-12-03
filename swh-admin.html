@@ -109,6 +109,10 @@
           text-decoration: none; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; }
   .note { margin-top: 8px; font-size: 12px; line-height: 1.4; color: var(--muted); border-left: 3px solid var(--line);
           padding-left: 8px; white-space: pre-wrap; word-break: break-word; }
+  .note .h + .h { margin-top: 2px; }
+  /* A comment by the Provost / an AP inside the history */
+  .note .hcmt { background: var(--progress-bg); color: var(--progress-text); border-radius: 6px; padding: 2px 6px; font-weight: 600; }
+  .histbtn { background: none; border: 0; padding: 2px 0 0; color: var(--brand); font-size: 12px; font-weight: 600; cursor: pointer; }
   .btnrow { display: flex; gap: 8px; margin-top: 10px; }
   .btnrow .toggle { margin-top: 0; }
   .toggle { margin-top: 10px; width: 100%; padding: 10px; border-radius: 10px; border: 1px solid var(--brand);
@@ -444,12 +448,39 @@
         '<span class="ok">seen ' + esc(s.at) + (s.name ? ' (' + esc(s.name) + ')' : '') + '</span>') : '<span class="wait">not seen yet</span>');
     }).join(' · ');
   }
+  // History (the "Admin update" log the student also sees): folded to the latest entry, with "History (n) ▾" to
+  // open it all. Comments by the Provost / APs are highlighted.
+  var openHist = {};
+  function historyEntries(text) {
+    var out = [];
+    String(text || '').split('\n').forEach(function(line) {
+      if (!line.trim()) return;
+      if (/^\d{4}-\d{2}-\d{2}|^just now/.test(line) || !out.length) out.push(line); else out[out.length - 1] += '\n' + line;
+    });
+    return out;
+  }
+  function historyHtml(r) {
+    var all = historyEntries(r.adminUpdate);
+    if (!all.length) return '';
+    // Folded: the latest Provost / AP comment (if any) and the latest entry, in order; open: everything.
+    var open = !!openHist[r.id], shown = all;
+    if (!open) {
+      var lastCmt = -1; all.forEach(function(e, i) { if (/ comment: /.test(e)) lastCmt = i; });
+      shown = all.filter(function(e, i) { return i === all.length - 1 || i === lastCmt; });
+    }
+    return '<div class="note">' + shown.map(function(e) {
+      return '<div class="h' + (/ comment: /.test(e) ? ' hcmt' : '') + '">' + esc(e) + '</div>';
+    }).join('') +
+      (all.length > shown.length || open ? '<button type="button" class="histbtn" data-act="hist">' +
+        (open ? 'Hide history ▴' : 'History (' + all.length + ') ▾') + '</button>' : '') + '</div>';
+  }
   function card(r) {
     var days = r.status === 'Resolved' || r.daysOpen === '' ? '' :
       (r.daysOpen === 0 ? 'Today' : r.daysOpen + (r.daysOpen === 1 ? ' day' : ' days'));
     // Compact contact line: name · Room · phone (tap to call) · Email (tap to write).
     var contact = [
       r.name ? '👤 ' + esc(r.name) : '',
+      r.studentId ? 'ID ' + esc(r.studentId) : '',
       r.room ? 'Room ' + esc(r.room) : '',
       r.phone ? '<a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, '')) + '">📞 ' + esc(r.phone) + '</a>' : '',
       r.email ? '<a href="mailto:' + esc(r.email) + '?subject=' + encodeURIComponent('Suhrawardy Hall requisition ' + r.id) +
@@ -474,27 +505,10 @@
       '<div class="desc">' + esc(r.description) + '</div>' +
       (contact ? '<div class="contact">' + contact + '</div>' : '') +
       '<div class="meta">Submitted ' + esc(r.submitted) + '</div>' +
-      (r.adminUpdate ? '<div class="note">' + esc(r.adminUpdate) + '</div>' : '') +
+      historyHtml(r) +
       (r.status !== 'Resolved' ? partsLine(r.desk && r.desk.resolvedParts, 'resolved') : '');
-    // Comments by the Provost / APs stay highlighted on the card for everyone who sees it ("New" until seen).
-    var cmts = notices(r).filter(function(n) { return n.type === 'comment'; });
-    if (cmts.length) {
-      html += '<div class="cmtbox">' + cmts.map(function(n) {
-        var isNew = n.to.indexOf(ME.role) >= 0 && !n.seen[ME.role] && r.status !== 'Resolved';
-        return '<div class="cmt"><div class="row"><span>💬 <b>' + esc(label(n.by)) + (n.byName ? ' (' + esc(n.byName) + ')' : '') + '</b> · ' +
-          esc(n.at) + '</span>' + (isNew ? '<span class="pill pv">New</span>' : '') + '</div>' +
-          '<div class="text">' + esc(n.text) + '</div></div>';
-      }).join('') + '</div>';
-    }
-    // New assignments / forwards for me.
-    var newAssign = mine.filter(function(n) { return n.type !== 'comment'; });
-    if (newAssign.length) {
-      html += '<div class="newbox">' + newAssign.map(function(n) {
-        return '<div class="row"><span><b>' + (n.type === 'assign' ? 'Assigned to you' : 'Forwarded to you') + '</b> by the ' +
-          esc(label(n.by)) + (n.byName ? ' (' + esc(n.byName) + ')' : '') + ' · ' + esc(n.at) + '</span></div>' +
-          (n.text ? '<div class="text">' + esc(n.text) + '</div>' : '');
-      }).join('') + '</div>';
-    }
+    // Comments and assignments are not repeated in boxes: they are in the history (comments highlighted),
+    // and "New for you" on the top row marks anything not yet seen.
     // Who has seen what: the Provost sees all; others see what they sent.
     var log = notices(r).filter(function(n) { return ME.role === 'provost' || n.by === ME.role; });
     if (log.length) {
@@ -1195,6 +1209,7 @@
     var c = b.closest('.card[data-id]');
     if (!c) return;
     var id = c.getAttribute('data-id');
+    if (act === 'hist') { openHist[id] = !openHist[id]; render(); return; }
     if (act === 'open-status') { openPanel = 'status:' + id; render(); }
     else if (act === 'open-comment') { openPanel = 'comment:' + id; render(); }
     else if (act === 'open-assign') { openPanel = 'assign:' + id; render(); }
@@ -1212,6 +1227,8 @@
         apply: function (r) {
           r.desk = r.desk || {};
           r.desk.notices = (r.desk.notices || []).concat([{ type: 'comment', by: ME.role, byName: NAME, at: 'just now', text: cm, to: [], seen: {} }]);
+          var cline = 'just now — ' + ME.label + (NAME ? ' — ' + NAME : '') + ' comment: ' + cm;   // shows at once, highlighted
+          r.adminUpdate = r.adminUpdate ? r.adminUpdate + '\n' + cline : cline;
         },
         call: function () { return swhApi('deskComment', { code: CODE, requestId: id, comment: cm, name: NAME }); } });
     } else if (act === 'assign') {
