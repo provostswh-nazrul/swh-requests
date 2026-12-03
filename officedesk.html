@@ -45,7 +45,7 @@
   body { margin: 0; background: var(--bg); color: var(--text);
          font: 15px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
   header { position: sticky; top: 0; z-index: 2; background: var(--brand); color: var(--brand-text);
-           padding: 14px 16px 12px; padding-top: max(20px, calc(env(safe-area-inset-top) + 10px)); }
+           padding: 14px 16px 12px; padding-top: max(20px, calc(env(safe-area-inset-top) + 26px)); }
   /* iPhone status bar / Dynamic Island: the header's teal colour also fills the strip above it. */
   header::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 100px; background: var(--brand); }
   header h1 { margin: 0; font-size: 18px; font-weight: 600; }
@@ -62,7 +62,8 @@
   .hdr-btns .refresh { float: none; }
   /* Every header icon (⚙ 👤 ↻ and 🔴 📍 📌): the same size. */
   .hdr-btns .refresh.iconbtn { position: relative; display: inline-flex; align-items: center; justify-content: center;
-                               min-width: 36px; min-height: 30px; padding: 0 7px; font-size: 15px; line-height: 1; touch-action: manipulation; }
+                               min-width: 42px; min-height: 36px; padding: 0 8px; font-size: 18px; line-height: 1; touch-action: manipulation; }
+  #btnMenu { font-size: 24px; font-weight: 600; }      /* ☰ a little larger than the emoji icons */
   .refresh.on { background: rgba(255,255,255,.25); }
   .fwdlink { margin-top: 10px; font-size: 13.5px; color: var(--muted); }
   .fwdlink button { background: none; border: 0; padding: 0; color: var(--pv); text-decoration: underline; font: inherit; cursor: pointer; }
@@ -135,7 +136,7 @@
   #btnMine .badge { color: #5b3cc4; }
   #btnUrgentTask .badge { color: #9a6700; }
   /* Narrow phones: Refresh becomes ↻ so the title stays on one line. */
-  @media (max-width: 400px) { .hdr-btns .hrow { gap: 9px; } .hdr-btns .refresh.iconbtn { min-width: 34px; } }
+  @media (max-width: 400px) { .hdr-btns .hrow { gap: 8px; } .hdr-btns .refresh.iconbtn { min-width: 40px; } }
   .smallacts { margin-top: 8px; font-size: 13.5px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
   .smallacts button { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; font: inherit; cursor: pointer; }
   .smallacts button.pvl { color: var(--pv); }

@@ -102,7 +102,9 @@
   .empty { text-align: center; color: var(--muted); padding: 24px 8px; }
   .archived-note { font-size: 14px; color: var(--muted); border-style: dashed; }
   [hidden] { display: none !important; }
-  header { padding-top: max(16px, env(safe-area-inset-top)); }
+  /* iPhone: the title starts clearly below the status bar and its shading; the teal also fills the strip above. */
+  header { position: relative; padding-top: max(20px, calc(env(safe-area-inset-top) + 26px)); }
+  header::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 100px; background: var(--brand); }
   .install { display: flex; align-items: center; gap: 10px; background: var(--card); border: 1px solid var(--line);
              border-radius: 14px; padding: 10px 12px; margin-bottom: 12px; font-size: 14px; }
   .install .install-text { flex: 1; }
