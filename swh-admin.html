@@ -224,6 +224,12 @@
   .replies { margin-top: 8px; font-size: 13px; border-left: 3px solid var(--line); padding-left: 8px; }
   .replies div { margin: 3px 0; white-space: pre-wrap; word-break: break-word; }
   .newtask { margin-bottom: 12px; }
+  /* No open tasks: centred card with a large add button. */
+  .emptytasks { text-align: center; padding: 22px 16px; }
+  .emptytasks .big { font-size: 34px; line-height: 1; margin-bottom: 6px; }
+  .emptytasks > b { font-size: 16px; }
+  .emptytasks .hint { color: var(--muted); font-size: 13.5px; margin: 6px auto 0; max-width: 360px; }
+  .emptytasks .save { max-width: 320px; margin: 14px auto 4px; display: block; }
   /* Small "+ New task" / "+ Verbal task" button at the right end of the first heading. */
   .group .addbtn { margin-left: auto; border: 1px solid var(--pv); background: var(--card); color: var(--pv); border-radius: 999px;
                    padding: 4px 12px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; cursor: pointer; }
@@ -687,6 +693,18 @@
       (verbal ? 'Add a task the Provost or an AP gave you verbally' : 'Give a new office task') + '">' +
       (verbal ? '+ Verbal task' : '+ New task') + '</button>';
   }
+  // No open tasks: a friendly card with a large add button (instead of the small one on a heading).
+  function emptyTasks(q, addBtn) {
+    if (q) return '<div class="empty">No tasks match.</div>';
+    var done = '<div class="hint">Done tasks are under <b>Tasks Done</b>.</div>';
+    if (!addBtn) return '<div class="card emptytasks"><div class="big">📋</div><b>No open tasks</b>' + done + '</div>';
+    var verbal = ME.verbalFrom && ME.verbalFrom.length;
+    return '<div class="card emptytasks"><div class="big">📋</div><b>No open tasks</b>' +
+      '<div class="hint">' + (verbal ? 'Did the Provost or an Assistant Provost give you a task in person or by phone? Add it here so it is not forgotten.'
+        : 'Give a task to ' + (ME.role === 'provost' ? 'an Assistant Provost, ' : '') + 'the Supervisor, the UDA or office staff.') + '</div>' +
+      '<button type="button" class="save pvs" data-act="open-newtask">' + (verbal ? '+ Add a task given verbally' : '+ New task') + '</button>' +
+      done + '</div>';
+  }
   function newTaskForm() {
     if (ME.verbalFrom && ME.verbalFrom.length) return verbalForm();
     if (!ME.taskTargets.length) return '';
@@ -933,8 +951,7 @@
         (shownT.length ? tg.filter(function(g) { return g.items.length; }).map(function(g, i) {
           return '<div class="group ' + g.key + '">' + esc(g.title) + ' <span class="gn">' + g.items.length + '</span>' +
             (i === 0 ? addBtn : '') + '</div>' + g.items.map(taskCard).join('');
-        }).join('') : (addBtn ? '<div class="group">Open tasks <span class="gn">0</span>' + addBtn + '</div>' : '') +
-          '<div class="empty">' + (q ? 'No tasks match.' : 'No open tasks. Done ones are under Tasks Done.') + '</div>');
+        }).join('') : emptyTasks(q, addBtn));
       return;
     }
     if (filter === 'delayed') {
