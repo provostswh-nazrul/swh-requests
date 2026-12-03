@@ -70,8 +70,12 @@
   .chip .n { opacity: .75; margin-left: 4px; }
   .chip.pvchip { border-color: var(--pv); }
   .chip.pvchip.on { background: var(--pv); color: var(--pv-text); }
-  .subchips { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; padding: 2px 0 0 10px; border-left: 3px solid var(--line); }
-  .chip.sub { padding: 4px 11px; font-size: 13px; }
+  .chiprow2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; width: 100%; }
+  .subchips { display: flex; flex-wrap: wrap; gap: 4px; padding-left: 6px; border-left: 3px solid var(--line); }
+  .chip.sub { padding: 3px 7px; font-size: 12px; }
+  .chiprow2 .minors { gap: 0; }
+  .chiprow2 .chip.minor { padding: 3px 5px; font-size: 12px; }
+  .chiprow2 .chip .n { margin-left: 3px; }
   /* Low-key tabs (Resolved, Tasks Done): small, plain, at the end of the row. */
   .minors { display: flex; gap: 4px; margin-left: auto; align-items: center; }
   .chip.minor { border-color: transparent; background: transparent; color: var(--muted); padding: 4px 8px; font-size: 13px; }
@@ -389,12 +393,14 @@
       var on = c[0] === 'open' ? inOpen(filter) : c[0] === filter;
       return chipHtml(c, on, c[0] === 'delayed' || c[0] === 'tasks' || c[0] === 'mine' ? ' pvchip' : '');
     }).join('');
+    // One shared second row: On Track's Received / In Progress on the left (tapping the chosen one again
+    // shows both), the small tabs (Resolved, Tasks Done) on the right, so no line is wasted on a phone.
     var minor = minorList();
-    if (minor.length) html += '<span class="minors">' + minor.map(function(c) { return chipHtml(c, c[0] === filter, ' minor'); }).join('') + '</span>';
-    // Second row under On Track; tapping the chosen one again shows both.
-    if (inOpen(filter)) html += '<div class="subchips">' + OPEN_SUBS.map(function(s) {
+    var subs = inOpen(filter) ? '<span class="subchips">' + OPEN_SUBS.map(function(s) {
       return chipHtml(s[0] === filter ? ['open', s[1]] : s, s[0] === filter, ' sub');
-    }).join('') + '</div>';
+    }).join('') + '</span>' : '';
+    var minors = minor.length ? '<span class="minors">' + minor.map(function(c) { return chipHtml(c, c[0] === filter, ' minor'); }).join('') + '</span>' : '';
+    if (subs || minors) html += '<div class="chiprow2">' + subs + minors + '</div>';
     $('chips').innerHTML = html;
     // The count on a chosen sub chip is for that status, not for On Track.
     Array.prototype.forEach.call($('chips').querySelectorAll('.chip.sub.on .n'), function(n) { n.textContent = countFor(filter); });
