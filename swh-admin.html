@@ -125,6 +125,8 @@
   .cat .loc { font-weight: 400; color: var(--muted); }
   .contact { margin-top: 8px; font-size: 13px; color: var(--muted); line-height: 1.6; }
   .contact a { color: var(--brand); text-decoration: none; font-weight: 600; white-space: nowrap; }
+  .contact .nowrap { white-space: nowrap; }
+  .contact .mailicon { font-size: 16px; line-height: 1; padding: 0 4px; vertical-align: -1px; }
   .who-line { margin-top: 8px; font-size: 14px; font-weight: 600; }
   .mail { display: inline-block; margin-top: 4px; font-size: 13px; color: var(--brand); word-break: break-all; text-decoration: none; }
   .call { display: inline-block; margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--brand);
@@ -498,14 +500,17 @@
   function card(r) {
     var days = r.status === 'Resolved' || r.daysOpen === '' ? '' :
       (r.daysOpen === 0 ? 'Today' : r.daysOpen + (r.daysOpen === 1 ? ' day' : ' days'));
-    // Compact contact line: name · Room · phone (tap to call) · Email (tap to write).
+    // Compact contact line: name · ID · Room · phone (tap to call) with the ✉ icon right beside it (tap to write).
+    var phoneMail = [
+      r.phone ? '<a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, '')) + '">📞 ' + esc(r.phone) + '</a>' : '',
+      r.email ? '<a class="mailicon" href="mailto:' + esc(r.email) + '?subject=' + encodeURIComponent('Suhrawardy Hall requisition ' + r.id) +
+        '" title="Email ' + esc(r.email) + '" aria-label="Email ' + esc(r.email) + '">✉</a>' : ''
+    ].filter(Boolean).join(' ');
     var contact = [
       r.name ? '👤 ' + esc(r.name) : '',
       r.studentId ? 'ID ' + esc(r.studentId) : '',
       r.room ? 'Room ' + esc(r.room) : '',
-      r.phone ? '<a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, '')) + '">📞 ' + esc(r.phone) + '</a>' : '',
-      r.email ? '<a href="mailto:' + esc(r.email) + '?subject=' + encodeURIComponent('Suhrawardy Hall requisition ' + r.id) +
-        '" title="' + esc(r.email) + '">✉ Email</a>' : ''
+      phoneMail ? '<span class="nowrap">' + phoneMail + '</span>' : ''
     ].filter(Boolean).join(' · ');
     var mine = unseenForMe(r);
     var pvUrgent = !!(r.desk && r.desk.urgent) && r.status !== 'Resolved';
