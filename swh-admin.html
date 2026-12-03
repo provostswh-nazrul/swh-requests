@@ -224,6 +224,9 @@
   .replies { margin-top: 8px; font-size: 13px; border-left: 3px solid var(--line); padding-left: 8px; }
   .replies div { margin: 3px 0; white-space: pre-wrap; word-break: break-word; }
   .newtask { margin-bottom: 12px; }
+  /* Small "+ New task" / "+ Verbal task" button at the right end of the first heading. */
+  .group .addbtn { margin-left: auto; border: 1px solid var(--pv); background: var(--card); color: var(--pv); border-radius: 999px;
+                   padding: 4px 12px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; cursor: pointer; }
   .suggs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
   .sugg { border: 1px dashed var(--pv); background: transparent; color: var(--pv); border-radius: 999px; padding: 4px 10px;
           font-size: 12.5px; cursor: pointer; }
@@ -666,7 +669,7 @@
 
   // Supervisor / UDA: log a task the Provost or an AP gave by word of mouth. It stays until they mark it done.
   function verbalForm() {
-    if (openPanel !== 'newtask') return '<button type="button" class="toggle pvt newtask" data-act="open-newtask">+ Add a task given verbally</button>';
+    if (openPanel !== 'newtask') return '';           // the small "+ Verbal task" button sits on the first heading
     return '<div class="card newtask"><b>Task given verbally</b> (by the Provost or an Assistant Provost; it stays here until you mark it done; no email)' +
       '<label for="vt-by">Ordered by</label><select class="who" id="vt-by"><option value="">Choose…</option>' +
       ME.verbalFrom.map(function(o) { return '<option value="' + esc(o.role) + '">' + esc(o.label) + '</option>'; }).join('') + '</select>' +
@@ -675,12 +678,19 @@
       '<button type="button" class="save pvs" data-act="task-log">Save task</button>' +
       '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="ntmsg"></div></div>';
   }
+  // Small add button at the right end of the first heading (not a full-width button in the middle).
+  function newTaskButton() {
+    if (openPanel === 'newtask') return '';
+    var verbal = ME.verbalFrom && ME.verbalFrom.length;
+    if (!verbal && !ME.taskTargets.length) return '';
+    return '<button type="button" class="addbtn" data-act="open-newtask" title="' +
+      (verbal ? 'Add a task the Provost or an AP gave you verbally' : 'Give a new office task') + '">' +
+      (verbal ? '+ Verbal task' : '+ New task') + '</button>';
+  }
   function newTaskForm() {
     if (ME.verbalFrom && ME.verbalFrom.length) return verbalForm();
     if (!ME.taskTargets.length) return '';
-    if (openPanel !== 'newtask') {
-      return '<button type="button" class="toggle pvt newtask" data-act="open-newtask">+ New task</button>';
-    }
+    if (openPanel !== 'newtask') return '';           // the small "+ New task" button sits on the first heading
     return '<div class="card newtask"><b>New office task</b> (not about a students\' requisition; ' +
       (ME.canEmail ? 'emailed only to addresses you pick under Also email)' : 'shown in their desk; no email)') +
       // Tick boxes for everyone, Supervisor and UDA included (tick both for both).
@@ -918,10 +928,13 @@
         { key: 'other', title: 'Open tasks', items: [] }
       ];
       shownT.forEach(function(t) { tg.filter(function(g) { return g.key === taskAge(t); })[0].items.push(t); });
+      var addBtn = newTaskButton();
       list.innerHTML = top + newTaskForm() +
-        (shownT.length ? tg.filter(function(g) { return g.items.length; }).map(function(g) {
-          return '<div class="group ' + g.key + '">' + esc(g.title) + ' <span class="gn">' + g.items.length + '</span></div>' + g.items.map(taskCard).join('');
-        }).join('') : '<div class="empty">' + (q ? 'No tasks match.' : 'No open tasks. Done ones are under Tasks Done.') + '</div>');
+        (shownT.length ? tg.filter(function(g) { return g.items.length; }).map(function(g, i) {
+          return '<div class="group ' + g.key + '">' + esc(g.title) + ' <span class="gn">' + g.items.length + '</span>' +
+            (i === 0 ? addBtn : '') + '</div>' + g.items.map(taskCard).join('');
+        }).join('') : (addBtn ? '<div class="group">Open tasks <span class="gn">0</span>' + addBtn + '</div>' : '') +
+          '<div class="empty">' + (q ? 'No tasks match.' : 'No open tasks. Done ones are under Tasks Done.') + '</div>');
       return;
     }
     if (filter === 'delayed') {
