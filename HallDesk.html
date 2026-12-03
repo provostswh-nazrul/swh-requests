@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#137f78">
-<meta name="description" content="Submit and track Suhrawardy Hall requisitions and complaints.">
+<meta name="description" content="HallDesk: Campus Hall Maintenance &amp; Support System. Submit and track Suhrawardy Hall requisitions and complaints.">
 <meta name="robots" content="noindex, nofollow">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png" type="image/png">
@@ -38,7 +38,14 @@
          font: 15px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
   header { background: var(--brand); color: var(--brand-text); padding: 16px 16px 0; }
   header h1 { margin: 0; font-size: 19px; font-weight: 600; }
-  header .tagline { font-size: 13px; font-weight: 600; opacity: .95; margin-top: 1px; }
+  /* Overdue requisition: the student may ask the hall office about the delay (once a day). */
+  .qbox { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--urgent-bg); color: var(--urgent-text); font-size: 13.5px; }
+  .qbox b { font-weight: 700; }
+  .qbox .qopen, .qbox .qsend { margin-top: 8px; border: 0; border-radius: 8px; background: var(--urgent-text); color: var(--card);
+                               padding: 8px 12px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .qbox textarea { margin-top: 8px; min-height: 70px; color: var(--text); }
+  .qbox .qerr { margin-top: 6px; font-weight: 600; }
+  .qbox.sent { background: var(--progress-bg); color: var(--progress-text); }
   header .org { font-size: 12px; opacity: .85; margin-top: 1px; }
   header p { margin: 4px 0 12px; font-size: 13px; opacity: .9; }
   .tabs { display: flex; gap: 4px; }
@@ -82,6 +89,9 @@
   .step { font-size: 12px; text-align: center; color: var(--muted); padding-top: 6px; border-top: 4px solid var(--line); }
   .step.on { color: var(--brand); border-top-color: var(--brand); font-weight: 600; }
   .updates .h + .h { margin-top: 2px; }
+  /* History: date only; tapping an entry shows its clock time. */
+  .updates .ht { display: none; }
+  .updates .h.showtime .ht { display: inline; }
   .updates .old { display: none; }
   .updates.open .old { display: block; }
   /* A comment by the Provost / an Assistant Provost in the history */
@@ -105,9 +115,8 @@
 </head>
 <body>
 <header>
-  <h1>HallDesk</h1>
-  <div class="tagline">Campus Hall Maintenance &amp; Support System</div>
-  <div class="org">Suhrawardy Hall, BUET</div>
+  <h1>HallDesk - SWH Requisition System</h1>
+  <div class="org">Suhrawardy Hall, BUET, Dhaka 1000</div>
   <p>Report a problem or request a service, then follow its progress.</p>
   <div class="tabs">
     <button class="tab on" data-tab="new" type="button">New requisition</button>
@@ -211,7 +220,8 @@
     swhResidentConfig: function () { return swhApi('config'); },
     swhSendVerificationCode: function (a) { return swhApi('sendCode', { email: a[0] }); },
     swhResidentSubmit: function (a) { return swhApi('submit', { request: a[0] }); },
-    swhResidentLookup: function (a) { return swhApi('lookup', { email: a[0], studentId: a[1], verifyCode: a[2], verifyToken: a[3] }); }
+    swhResidentLookup: function (a) { return swhApi('lookup', { email: a[0], studentId: a[1], verifyCode: a[2], verifyToken: a[3] }); },
+    swhResidentQuery: function (a) { return swhApi('query', { email: a[0], verifyCode: '', verifyToken: a[1], requestId: a[2], text: a[3] }); }
   };
   function call(fn, args, ok, fail) {
     ACTIONS[fn](args).then(ok, fail);
@@ -440,9 +450,10 @@
     busy(btn, 'Looking…');
     call('swhResidentLookup', [t.email, '', t.verifyCode || '', t.verifyToken || ''], function(res) {
       busy(btn);
-      if (res.verifyToken) setVerifyPass(t.email, res.verifyToken);
+      if (res.verifyToken) { setVerifyPass(t.email, res.verifyToken); t.verifyToken = res.verifyToken; delete t.verifyCode; }
       $('t-verify').hidden = true; $('lookup').hidden = false;
       var list = res.requests || [];
+      var overdueDays = Number(res.overdueDays) || 7;
       // Older resolved requisitions moved to the archive: show only how many (no details).
       var archivedN = Number(res.archivedCount) || 0;
       var archivedNote = archivedN ? '<div class="card archived-note">You also have <b>' + archivedN +
@@ -461,6 +472,7 @@
               '<div class="meta">' + (r.location ? esc(r.location) + ' · ' : '') + 'Submitted ' + esc(r.submitted) + '</div>' +
               steps(r.status) +
               updatesHtml(r.updates) +
+              queryHtml(r, overdueDays) +
               '</div>';
           }).join('') + archivedNote;
     }, function(err) {
@@ -477,6 +489,14 @@
 
   // History: folded to the latest Provost / AP comment and the latest entry; "History (n)" shows it all.
   // Comments by the Provost / an Assistant Provost are highlighted.
+  // One history entry: the date only (tap the entry to show the clock time; nothing is loaded), and the
+  // designation without the person's name (older entries had "Supervisor — Name" or "AP (Mess) (Name)").
+  function histText(e) {
+    e = String(e).replace(/^(\d{4}-\d{2}-\d{2}(?: \d{1,2}:\d{2})? — [^—:\n]+?) — [^—:\n]+?(?=:| comment:| marked | removed | assigned )/, '$1')
+      .replace(/^(\d{4}-\d{2}-\d{2}(?: \d{1,2}:\d{2})? — [^—:\n]+?) \((?!Maintenance\)|Union\)|Mess\))[^()\n]+\)(?=:| comment:)/, '$1');
+    var m = /^(\d{4}-\d{2}-\d{2}) (\d{1,2}:\d{2})/.exec(e);
+    return m ? '<span class="hd">' + m[1] + '</span><span class="ht"> ' + m[2] + '</span>' + esc(e.slice(m[0].length)) : esc(e);
+  }
   function updatesHtml(text) {
     var all = [];
     String(text || '').split('\n').forEach(function(line) {
@@ -484,17 +504,48 @@
       if (/^\d{4}-\d{2}-\d{2}/.test(line) || !all.length) all.push(line); else all[all.length - 1] += '\n' + line;
     });
     if (!all.length) return '';
-    var lastCmt = -1; all.forEach(function(e, i) { if (/ comment: /.test(e)) lastCmt = i; });
+    var lastCmt = -1; all.forEach(function(e, i) { if (/ (comment|query): /.test(e)) lastCmt = i; });
     var hidden = 0;
     var lines = all.map(function(e, i) {
       var keep = i === all.length - 1 || i === lastCmt; if (!keep) hidden++;
-      return '<div class="h' + (/ comment: /.test(e) ? ' hcmt' : '') + (keep ? '' : ' old') + '">' + esc(e) + '</div>';
+      return '<div class="h' + (/ (comment|query): /.test(e) ? ' hcmt' : '') + (keep ? '' : ' old') + '">' + histText(e) + '</div>';
     });
     // The History button sits just above the latest entry.
     var btn = hidden ? '<button type="button" class="histbtn" data-n="' + all.length + '">History (' + all.length + ') ▾</button>' : '';
     return '<div class="updates">' + lines.slice(0, -1).join('') + btn + lines[lines.length - 1] + '</div>';
   }
+  // Overdue (open overdueDays+ days, not resolved): ask the hall office about the delay, once a day.
+  function queryHtml(r, overdueDays) {
+    if (r.status === 'Resolved' || typeof r.daysOpen !== 'number' || r.daysOpen < overdueDays) return '';
+    if (r.queriedRecently) return '<div class="qbox sent">✓ You asked about this today. The hall office will reply here and by email.</div>';
+    return '<div class="qbox" data-id="' + esc(r.id) + '">⏰ <b>Open for ' + r.daysOpen + ' days.</b> Taking longer than usual?' +
+      '<br><button type="button" class="qopen">Ask the hall office</button>' +
+      '<div class="qform" hidden><textarea maxlength="500" placeholder="e.g. Is there any update? When will it be fixed?"></textarea>' +
+      '<button type="button" class="qsend">Send question</button><div class="qerr"></div></div></div>';
+  }
   $('results').addEventListener('click', function(e) {
+    var qo = e.target.closest('.qopen');
+    if (qo) { qo.hidden = true; var f = qo.parentNode.querySelector('.qform'); f.hidden = false; f.querySelector('textarea').focus(); return; }
+    var qs = e.target.closest('.qsend');
+    if (qs) {
+      var box = qs.closest('.qbox'), txt = box.querySelector('textarea').value.trim(), errEl = box.querySelector('.qerr');
+      if (!txt) { errEl.textContent = 'Please write your question.'; return; }
+      if (!tracking) return;
+      errEl.textContent = ''; qs.disabled = true; qs.textContent = 'Sending…';
+      call('swhResidentQuery', [tracking.email, tracking.verifyToken || getVerifyPass(tracking.email) || '', box.getAttribute('data-id'), txt], function() {
+        box.className = 'qbox sent';
+        box.innerHTML = '✓ Your question was sent to the hall office. They will reply here and by email.';
+        setTimeout(doLookup, 1500);          // shows the question in the history
+      }, function(err) {
+        qs.disabled = false; qs.textContent = 'Send question';
+        var msg = err && err.message || String(err);
+        errEl.textContent = /VERIFY_REQUIRED/.test(msg) ? 'Please look up your requisitions again (confirm your email), then ask.' : msg;
+      });
+      return;
+    }
+    // Tap a history entry to show / hide its clock time (on the page only; no request to the server).
+    var hh = e.target.closest('.updates .h');
+    if (hh && hh.querySelector('.ht')) { hh.classList.toggle('showtime'); return; }
     var b = e.target.closest('.histbtn'); if (!b) return;
     var open = b.closest('.updates').classList.toggle('open');
     b.textContent = open ? 'Hide history ▴' : 'History (' + b.getAttribute('data-n') + ') ▾';

@@ -1,7 +1,7 @@
 // Service worker: keeps the app screens on the phone so they open instantly and
 // still open without internet. Requests to the Apps Script API are never cached.
 // When you change any file, raise the version number below so phones pick it up.
-var CACHE = 'swh-app-v50';
+var CACHE = 'swh-app-v53';
 var FILES = [
   './', './index.html', './HallDesk.html', './officedesk.html',
   './config.js', './api.js', './install.js',

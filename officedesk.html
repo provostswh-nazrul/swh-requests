@@ -154,6 +154,9 @@
   .note { margin-top: 8px; font-size: 12px; line-height: 1.4; color: var(--muted); border-left: 3px solid var(--line);
           padding-left: 8px; white-space: pre-wrap; word-break: break-word; }
   .note .h + .h { margin-top: 2px; }
+  /* History: date only; tapping an entry shows its clock time. */
+  .note .ht, .updates .ht { display: none; }
+  .note .h.showtime .ht, .updates .h.showtime .ht { display: inline; }
   /* A comment by the Provost / an AP inside the history */
   .note .hcmt { background: var(--progress-bg); color: var(--progress-text); border-radius: 6px; padding: 2px 6px; font-weight: 600; }
   .histbtn { background: none; border: 0; padding: 2px 0 0; color: var(--brand); font-size: 12px; font-weight: 600; cursor: pointer; }
@@ -544,16 +547,24 @@
     });
     return out;
   }
+  // One history entry: the date only (tap the entry to show the clock time; nothing is loaded), and the
+  // designation without the person's name (older entries had "Supervisor — Name" or "AP (Mess) (Name)").
+  function histText(e) {
+    e = String(e).replace(/^((?:\d{4}-\d{2}-\d{2}(?: \d{1,2}:\d{2})?|just now) — [^—:\n]+?) — [^—:\n]+?(?=:| comment:| marked | removed | assigned )/, '$1')
+      .replace(/^((?:\d{4}-\d{2}-\d{2}(?: \d{1,2}:\d{2})?|just now) — [^—:\n]+?) \((?!Maintenance\)|Union\)|Mess\))[^()\n]+\)(?=:| comment:)/, '$1');
+    var m = /^(\d{4}-\d{2}-\d{2}) (\d{1,2}:\d{2})/.exec(e);
+    return m ? '<span class="hd">' + m[1] + '</span><span class="ht"> ' + m[2] + '</span>' + esc(e.slice(m[0].length)) : esc(e);
+  }
   function historyHtml(r) {
     var all = historyEntries(r.adminUpdate);
     if (!all.length) return '';
     // Folded: the latest Provost / AP comment (if any) and the latest entry, in order; open: everything.
     var open = !!openHist[r.id], shown = all;
     if (!open) {
-      var lastCmt = -1; all.forEach(function(e, i) { if (/ comment: /.test(e)) lastCmt = i; });
+      var lastCmt = -1; all.forEach(function(e, i) { if (/ (comment|query): /.test(e)) lastCmt = i; });
       shown = all.filter(function(e, i) { return i === all.length - 1 || i === lastCmt; });
     }
-    var line = function(e) { return '<div class="h' + (/ comment: /.test(e) ? ' hcmt' : '') + '">' + esc(e) + '</div>'; };
+    var line = function(e) { return '<div class="h' + (/ (comment|query): /.test(e) ? ' hcmt' : '') + '">' + histText(e) + '</div>'; };
     // The History button sits just above the latest entry.
     var btn = all.length > shown.length || open ? '<button type="button" class="histbtn" data-act="hist">' +
       (open ? 'Hide history ▴' : 'History (' + all.length + ') ▾') + '</button>' : '';
@@ -604,7 +615,8 @@
     var log = notices(r).filter(function(n) { return ME.role === 'provost' || n.by === ME.role; });
     if (log.length) {
       html += '<div class="log">' + log.map(function(n) {
-        return '<div>' + esc(n.at) + ' · ' + (n.type === 'assign' ? 'Assigned' : n.type === 'forward' ? 'Forwarded' : 'Comment') + ' by ' + esc(label(n.by)) +
+        return '<div>' + esc(n.at) + ' · ' + (n.type === 'query' ? 'Question from the student' + (n.byName ? ' (' + esc(n.byName) + ')' : '') :
+          (n.type === 'assign' ? 'Assigned' : n.type === 'forward' ? 'Forwarded' : 'Comment') + ' by ' + esc(label(n.by))) +
           ' → ' + seenLine(n) + '</div>';
       }).join('') + '</div>';
     }
@@ -789,7 +801,46 @@
       '<label for="me-name">Name</label><input class="who" id="me-name" autocomplete="name" maxlength="60" value="' + esc(p.name || '') + '" placeholder="Your full name">' +
       '<label for="me-phone">Phone number</label><input class="who" id="me-phone" type="tel" inputmode="tel" autocomplete="tel" value="' + esc(p.phone || '') + '" placeholder="01712345678">' +
       (ME.hasEmail ? '<label for="me-email">Email (one address; you can also sign in with it instead of your user name)</label><input class="who" id="me-email" type="email" inputmode="email" autocomplete="email" value="' + esc(p.email || '') + '" placeholder="name@buet.ac.bd">' : '') +
-      '<button type="button" class="save" data-act="me-save">Save</button><div class="msg" id="me-msg"></div></div>';
+      '<button type="button" class="save" data-act="me-save">Save</button><div class="msg" id="me-msg"></div></div>' +
+      myCodeView();
+  }
+  // ---- My sign-in code: anyone with a profile changes their own 6-digit code, once name, phone (and email) are saved ----
+  var MYCODE = '';                 // a new code, shown once after it is changed
+  function myCodeView() {
+    var p = ME.profile || {};
+    if (!p.name || !p.phone || (ME.hasEmail && !p.email)) {
+      return '<div class="card"><b>My sign-in code</b><p class="hint" style="font-size:13px;color:var(--muted)">After you save your name, phone number' +
+        (ME.hasEmail ? ' and email' : '') + ' above, you can change your own 6-digit code here.</p></div>';
+    }
+    return '<div class="card"><b>My sign-in code</b>' +
+      (MYCODE ? '<div class="banner" style="margin:8px 0">🔑 <span>Your new code is <b style="font-size:18px;letter-spacing:2px">' + esc(MYCODE) +
+        '</b>. Write it down: you need it (with user name <b>' + esc(ME.user || '') + '</b>) on any other phone. This phone is already signed in with it.</span>' +
+        '<button type="button" data-act="mycode-ok">OK</button></div>' : '') +
+      '<p class="hint" style="font-size:13px;color:var(--muted)">Choose your own 6 digits, or let the app make one. Your user name stays <b>' + esc(ME.user || '') +
+      '</b>. If you forget your code, the Provost can give you a new one.</p>' +
+      '<label for="my-code">New code (6 digits)</label><input class="who" id="my-code" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="••••••">' +
+      '<label for="my-code2">Type it again</label><input class="who" id="my-code2" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" placeholder="••••••">' +
+      '<button type="button" class="save" data-act="mycode-save">Change my code</button>' +
+      '<button type="button" class="save alt" data-act="mycode-gen">Make a code for me</button><div class="msg" id="my-code-msg"></div></div>';
+  }
+  function saveMyCode(b, generate) {
+    var m = $('my-code-msg'), c = generate ? '' : $('my-code').value.trim();
+    if (!generate) {
+      if (!/^\d{6}$/.test(c)) { m.textContent = 'The new code must be exactly 6 digits.'; return; }
+      if (c !== $('my-code2').value.trim()) { m.textContent = 'The two codes are not the same.'; return; }
+    }
+    m.textContent = ''; b.disabled = true; b.textContent = 'Saving…';
+    swhApi('deskMyCode', { code: CODE, newCode: c, generate: !!generate }).then(function (res) {
+      var u = res.user || (CODE.slice(0, CODE.lastIndexOf(':')));
+      CODE = u + ':' + res.code; ls('swhDeskLogin', CODE);          // this phone keeps working with the new code
+      MYCODE = generate ? res.code : '';
+      toast(res.message); render();
+    }, function (err) {
+      b.disabled = false; b.textContent = generate ? 'Make a code for me' : 'Change my code';
+      var msg = err && err.message || String(err);
+      if (/wrong code|wrong user name|too many wrong codes/i.test(msg)) { failed(err); return; }
+      m.textContent = 'Not changed: ' + msg;
+    });
   }
   function showWho() {
     $('whoami').innerHTML = 'Signed in as <b>' + esc(ME.label) + '</b> (' + esc(ME.user || '') + ')' + (NAME ? ' — ' + esc(NAME) : '');
@@ -820,7 +871,7 @@
   var SETTINGS = null, PEOPLE = [], KINDS = {}, NEWCODE = null, settingsLoading = false;
   function peopleView() {
     var html = '<div class="card"><b>People</b><p class="hint" style="font-size:13px;color:var(--muted)">Everyone who can sign in. ' +
-      'Each person sets their own name, phone and email under My profile. A new code is shown here once: tell the person, it is not shown again.</p>';
+      'Each person sets their own name, phone and email under My profile, and can then change their own code there. A new code is shown here once: tell the person, it is not shown again.</p>';
     if (NEWCODE) html += '<div class="banner" style="margin:8px 0">🔑 <span><b>' + esc(NEWCODE.label) + '</b> — user name <b>' + esc(NEWCODE.user) +
       '</b>, code <b style="font-size:18px;letter-spacing:2px">' + esc(NEWCODE.code) +
       '</b>. Tell them now; the code will not be shown again.</span><button type="button" data-act="code-ok">OK</button></div>';
@@ -1216,7 +1267,7 @@
           }
         }
         x.status = shown;
-        var line = 'just now — ' + ME.label + (NAME ? ' (' + NAME + ')' : '') + ': ' + shown + (note ? ' — ' + note : '');
+        var line = 'just now — ' + ME.label.replace('Assistant Provost', 'AP') + ': ' + shown + (note ? ' — ' + note : '');
         x.adminUpdate = x.adminUpdate ? x.adminUpdate + '\n' + line : line;
       },
       call: function () { return swhApi('deskStatus', { code: CODE, requestId: id, status: status, note: note, name: NAME }); },
@@ -1240,6 +1291,9 @@
     if (act === 'me-save') { saveProfile(b); return; }
     if (act === 'user-add' || act === 'user-code' || act === 'user-remove') { userAction(act, b); return; }
     if (act === 'code-ok') { NEWCODE = null; render(); return; }
+    if (act === 'mycode-save') { saveMyCode(b, false); return; }
+    if (act === 'mycode-gen') { saveMyCode(b, true); return; }
+    if (act === 'mycode-ok') { MYCODE = ''; render(); return; }
     if (act === 'gen-code') {
       var gi = $(b.getAttribute('data-for'));
       gi.value = String(Math.floor(100000 + Math.random() * 900000)); gi.type = 'text';
@@ -1345,7 +1399,7 @@
         apply: function (r) {
           r.desk = r.desk || {};
           r.desk.notices = (r.desk.notices || []).concat([{ type: 'comment', by: ME.role, byName: NAME, at: 'just now', text: cm, to: [], seen: {} }]);
-          var cline = 'just now — ' + ME.label + (NAME ? ' — ' + NAME : '') + ' comment: ' + cm;   // shows at once, highlighted
+          var cline = 'just now — ' + ME.label.replace('Assistant Provost', 'AP') + ' comment: ' + cm;   // shows at once, highlighted
           r.adminUpdate = r.adminUpdate ? r.adminUpdate + '\n' + cline : cline;
         },
         call: function () { return swhApi('deskComment', { code: CODE, requestId: id, comment: cm, name: NAME }); } });
@@ -1377,6 +1431,11 @@
     render();
   });
   $('q').addEventListener('input', render);
+  // Tap a history entry to show / hide its clock time (on the page only; no request to the server).
+  $('list').addEventListener('click', function(e) {
+    var h = e.target.closest('.note .h');
+    if (h && h.querySelector('.ht')) h.classList.toggle('showtime');
+  });
   $('refresh').addEventListener('click', function() { openPanel = null; load(true); });
   // 🔴 / 📌 in the header: list just those cards; tap again to go back.
   ['btnUrgent', 'btnMine'].forEach(function(id) {

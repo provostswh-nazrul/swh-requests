@@ -2,7 +2,7 @@
   "id": "./",
   "name": "SWH HallDesk",
   "short_name": "SWH HallDesk",
-  "description": "SWH HallDesk: report problems in Suhrawardy Hall, BUET and follow their progress.",
+  "description": "HallDesk: Campus Hall Maintenance & Support System. Report problems in Suhrawardy Hall, BUET and follow their progress.",
   "start_url": "./HallDesk.html",
   "scope": "./HallDesk",
   "display": "standalone",
