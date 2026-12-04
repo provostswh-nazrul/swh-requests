@@ -391,6 +391,9 @@
       $('done-id').textContent = res.requestId;
       $('done-email').textContent = res.emailResult || '';
       $('form').hidden = true; $('verify').hidden = true; $('done').hidden = false;
+      // Emails, Responses Form and queue right away, in the background (Api.gs "afterSubmit");
+      // the server's one-minute trigger is only the backup.
+      Promise.resolve().then(function() { return swhApi('afterSubmit', {}); }).catch(function() {});
       lastSubmitted = { email: f.email, studentId: f.studentId };
       ['email', 'studentId', 'name', 'room', 'phone', 'category', 'location', 'description'].forEach(function(k) { $(k).value = ''; });
       pending = null;
