@@ -38,6 +38,8 @@
          font: 15px/1.45 -apple-system, "Segoe UI", Roboto, Arial, sans-serif; }
   header { background: var(--brand); color: var(--brand-text); padding: 16px 16px 0; }
   header h1 { margin: 0; font-size: 19px; font-weight: 600; }
+  .sendstate { font-size: 14px; font-weight: 600; color: var(--brand); margin: 0 0 8px; }
+  .sendstate:empty { display: none; }
   /* Overdue requisition: the student may ask the hall office about the delay (once a day). */
   .qbox { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--urgent-bg); color: var(--urgent-text); font-size: 13.5px; }
   .qbox b { font-weight: 700; }
@@ -172,8 +174,9 @@
 
     <div class="card" id="verify" hidden>
       <div class="muted">Check your email</div>
-      <p>We emailed a 6-digit number to <b id="verify-email"></b> (subject: "Suhrawardy Hall requisition — confirm your email address"). Enter it below to submit your requisition.
+      <p>We email a 6-digit number to <b id="verify-email"></b> (subject: "Suhrawardy Hall requisition — confirm your email address"). Enter it below to submit your requisition.
         It can take a minute to arrive; please also check Spam/Junk.</p>
+      <div class="sendstate" id="verify-status"></div>
       <label for="verify-code">Verification code</label>
       <input id="verify-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code">
       <button class="primary" id="verify-btn" type="button">Verify and submit</button>
@@ -203,8 +206,9 @@
     </form>
     <div class="card" id="t-verify" hidden>
       <div class="muted">Check your email</div>
-      <p>We emailed a 6-digit number to <b id="t-verify-email"></b> (subject: "Suhrawardy Hall requisition — confirm your email address"). Enter it below to see your requisitions.
+      <p>We email a 6-digit number to <b id="t-verify-email"></b> (subject: "Suhrawardy Hall requisition — confirm your email address"). Enter it below to see your requisitions.
         It can take a minute to arrive; please also check Spam/Junk.</p>
+      <div class="sendstate" id="t-verify-status"></div>
       <label for="t-verify-code">Verification code</label>
       <input id="t-verify-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code">
       <button class="primary" id="t-verify-btn" type="button">Verify and show</button>
@@ -351,22 +355,29 @@
   function inVerify() { return !$('verify').hidden; }
   function showError(msg) { $(inVerify() ? 'verify-error' : 'form-error').textContent = msg; }
 
+  // The code screen opens at once and the code is sent in the background (the server takes a few
+  // seconds), so the student can already switch to their email.
   function sendCode() {
-    var btn = inVerify() ? $('verify-resend') : $('submit');
-    busy(btn, 'Sending code…');
+    var resend = inVerify();
+    $('verify-email').textContent = pending.email;
+    if (!resend) $('verify-code').value = '';
+    $('verify-error').textContent = '';
+    $('verify-status').textContent = 'Sending the code…';
+    $('form').hidden = true; $('verify').hidden = false;
+    if (!resend) window.scrollTo(0, 0);
+    busy($('verify-resend'), 'Sending code…');
     call('swhSendVerificationCode', [pending.email], function(r) {
-      busy(btn);
-      if (r && r.notNeeded) { verifyNeeded = false; doSubmit(); return; }   // switched off meanwhile
-      $('verify-email').textContent = pending.email;
-      $('verify-code').value = ''; $('verify-error').textContent = '';
-      $('form').hidden = true; $('verify').hidden = false;
-      if (btn.id === 'verify-resend') $('verify-error').textContent = 'A new code was sent.';
+      if (r && r.notNeeded) {                                   // switched off meanwhile
+        busy($('verify-resend')); $('verify-status').textContent = '';
+        $('verify').hidden = true; $('form').hidden = false;
+        verifyNeeded = false; doSubmit(); return;
+      }
+      $('verify-status').textContent = resend ? 'A new code was sent. Check your email.' : 'Code sent. Check your email.';
       startResendTimer('verify-resend');
-      window.scrollTo(0, 0);
       $('verify-code').focus();
     }, function(err) {
-      busy(btn);
-      showError('Code not sent: ' + (err && err.message || err));
+      busy($('verify-resend')); $('verify-status').textContent = '';
+      $('verify-error').textContent = 'Code not sent: ' + (err && err.message || err);
     });
   }
 
@@ -441,20 +452,25 @@
   }
 
   function sendTrackCode() {
-    var btn = inTrackVerify() ? $('t-verify-resend') : $('lookup-btn');
-    busy(btn, 'Sending code…');
+    var resend = inTrackVerify();
+    $('t-verify-email').textContent = tracking.email;
+    if (!resend) $('t-verify-code').value = '';
+    $('t-verify-error').textContent = '';
+    $('t-verify-status').textContent = 'Sending the code…';
+    $('lookup').hidden = true; $('t-verify').hidden = false; $('results').innerHTML = '';
+    busy($('t-verify-resend'), 'Sending code…');
     call('swhSendVerificationCode', [tracking.email], function(r) {
-      busy(btn);
-      if (r && r.notNeeded) { verifyNeeded = false; doLookup(); return; }   // switched off meanwhile
-      $('t-verify-email').textContent = tracking.email;
-      $('t-verify-code').value = ''; $('t-verify-error').textContent = '';
-      $('lookup').hidden = true; $('t-verify').hidden = false; $('results').innerHTML = '';
-      if (btn.id === 't-verify-resend') $('t-verify-error').textContent = 'A new code was sent.';
+      if (r && r.notNeeded) {                                   // switched off meanwhile
+        busy($('t-verify-resend')); $('t-verify-status').textContent = '';
+        $('t-verify').hidden = true; $('lookup').hidden = false;
+        verifyNeeded = false; doLookup(); return;
+      }
+      $('t-verify-status').textContent = resend ? 'A new code was sent. Check your email.' : 'Code sent. Check your email.';
       startResendTimer('t-verify-resend');
       $('t-verify-code').focus();
     }, function(err) {
-      busy(btn);
-      trackError('Code not sent: ' + (err && err.message || err));
+      busy($('t-verify-resend')); $('t-verify-status').textContent = '';
+      $('t-verify-error').textContent = 'Code not sent: ' + (err && err.message || err);
     });
   }
 
