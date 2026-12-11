@@ -373,6 +373,8 @@
 
   // ---- Age rules (from Script Properties SWH_OVERDUE_DAYS, SWH_NOT_STARTED_DAYS) ----
   var OVERDUE_DAYS = 7, STALE_RECEIVED_DAYS = 3, TASK_KEEP_DAYS = 90;
+  // Office tasks have their own two rules (Settings > Delay rules: office tasks); same as requisitions until set.
+  var TASK_OVERDUE_DAYS = 7, TASK_STALE_DAYS = 3;
   function ageGroup(r) {
     var d = typeof r.daysOpen === 'number' ? r.daysOpen : NaN;
     if (r.status === 'Resolved' || isNaN(d)) return 'other';
@@ -423,13 +425,13 @@
   function taskForMe(t) { return t.to.indexOf(ME.role) >= 0 || t.from === ME.role || ME.role === 'provost'; }
   function taskOpenForMe(t) { return t.status !== 'Done' && taskForMe(t); }
   function taskDoneForMe(t) { return t.status === 'Done' && taskForMe(t); }
-  // Delay rules for tasks, the same days as requisitions: red = not Done after OVERDUE_DAYS;
-  // amber = nobody it is for has replied after STALE_RECEIVED_DAYS.
+  // Delay rules for tasks (their own days, set by the Provost): red = not Done after TASK_OVERDUE_DAYS;
+  // amber = nobody it is for has replied after TASK_STALE_DAYS.
   function taskAge(t) {
     var d = typeof t.daysOpen === 'number' ? t.daysOpen : NaN;
     if (t.status === 'Done' || isNaN(d)) return 'other';
-    if (d >= OVERDUE_DAYS) return 'overdue';
-    if (!t.started && d >= STALE_RECEIVED_DAYS) return 'stale';
+    if (d >= TASK_OVERDUE_DAYS) return 'overdue';
+    if (!t.started && d >= TASK_STALE_DAYS) return 'stale';
     return 'other';
   }
   function delayedTasks() { return tasks.filter(function(t) { return taskOpenForMe(t) && taskAge(t) !== 'other'; }); }
@@ -1185,8 +1187,8 @@
     if (filter === 'tasks') {
       var shownT = tasks.filter(function(t) { return taskHit(t) && t.status !== 'Done'; });
       var tg = [
-        { key: 'overdue', title: 'Overdue · not done for ' + OVERDUE_DAYS + '+ days', items: [] },
-        { key: 'stale', title: 'Not started · no reply for ' + STALE_RECEIVED_DAYS + '+ days', items: [] },
+        { key: 'overdue', title: 'Overdue · not done for ' + TASK_OVERDUE_DAYS + '+ days', items: [] },
+        { key: 'stale', title: 'Not started · no reply for ' + TASK_STALE_DAYS + '+ days', items: [] },
         { key: 'other', title: 'Open tasks', items: [] }
       ];
       shownT.forEach(function(t) { tg.filter(function(g) { return g.key === taskAge(t); })[0].items.push(t); });
@@ -1213,8 +1215,8 @@
       var dg = [
         { key: 'overdue', title: 'Overdue requisitions · open ' + OVERDUE_DAYS + '+ days', items: dReq.filter(function(r) { return ageGroup(r) === 'overdue'; }), fn: card },
         { key: 'stale', title: 'Not started · Received for ' + STALE_RECEIVED_DAYS + '+ days', items: dReq.filter(function(r) { return ageGroup(r) === 'stale'; }), fn: card },
-        { key: 'overdue', title: 'Overdue ' + TASKS_NAME.toLowerCase() + ' · not done for ' + OVERDUE_DAYS + '+ days', items: dTask.filter(function(t) { return taskAge(t) === 'overdue'; }), fn: taskCard },
-        { key: 'stale', title: TASKS_NAME + ' not started · no reply for ' + STALE_RECEIVED_DAYS + '+ days', items: dTask.filter(function(t) { return taskAge(t) === 'stale'; }), fn: taskCard }
+        { key: 'overdue', title: 'Overdue ' + TASKS_NAME.toLowerCase() + ' · not done for ' + TASK_OVERDUE_DAYS + '+ days', items: dTask.filter(function(t) { return taskAge(t) === 'overdue'; }), fn: taskCard },
+        { key: 'stale', title: TASKS_NAME + ' not started · no reply for ' + TASK_STALE_DAYS + '+ days', items: dTask.filter(function(t) { return taskAge(t) === 'stale'; }), fn: taskCard }
       ];
       list.innerHTML = top + dg.filter(function(g) { return g.items.length; }).map(function(g) {
         return '<div class="group ' + g.key + '">' + esc(g.title) + ' <span class="gn">' + g.items.length + '</span></div>' + g.items.map(g.fn).join('');
@@ -1253,6 +1255,8 @@
   function loaded(data) {
     if (data.overdueDays > 0) OVERDUE_DAYS = data.overdueDays;
     if (data.notStartedDays > 0) STALE_RECEIVED_DAYS = data.notStartedDays;
+    TASK_OVERDUE_DAYS = data.taskOverdueDays > 0 ? data.taskOverdueDays : OVERDUE_DAYS;
+    TASK_STALE_DAYS = data.taskNotStartedDays > 0 ? data.taskNotStartedDays : STALE_RECEIVED_DAYS;
     if (typeof data.taskKeepDays === 'number') TASK_KEEP_DAYS = data.taskKeepDays;
     var firstLoad = !ME;                 // right after signing in (not the reloads after a save)
     ME = data.me; LABELS = data.labels || {}; SUGGEST = data.emailSuggestions || SUGGEST;
