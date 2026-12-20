@@ -565,18 +565,20 @@
       }
       if (!res || !r.sortTime) return '';
       var s = new Date(r.sortTime + 6 * 3600000);              // the submission date in Dhaka time
-      var took = Math.max(0, Math.round((res - Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate())) / 86400000));
-      return '<span class="days done">' + (took === 0 ? 'Resolved the same day' : 'Resolved in ' + took + (took === 1 ? ' day' : ' days')) + '</span>';
+      var cal = Math.max(0, Math.round((res - Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate())) / 86400000));
+      var took = typeof r.resolvedDays === 'number' ? r.resolvedDays : cal;   // working days (from the server)
+      if (typeof r.resolvedCal === 'number') cal = r.resolvedCal;
+      return '<span class="days done">' + (cal === 0 ? 'Resolved the same day' : 'Resolved in ' + took + (took === 1 ? ' day' : ' days')) + '</span>';
     }
     if (typeof r.daysOpen !== 'number') return '';
-    var d = r.daysOpen, txt = d === 0 ? 'Today' : d + (d === 1 ? ' day' : ' days');
+    var d = r.daysOpen, txt = d === 0 ? (r.calDays > 0 ? '0 days' : 'Today') : d + (d === 1 ? ' day' : ' days');
     return '<span class="days' + (d >= overdueDays ? ' late' : '') + '">' + txt + '</span>';
   }
   // Overdue (open overdueDays+ days, not resolved): ask the hall office about the delay, once a day.
   function queryHtml(r, overdueDays) {
     if (r.status === 'Resolved' || typeof r.daysOpen !== 'number' || r.daysOpen < overdueDays) return '';
     if (r.queriedRecently) return '<div class="qbox sent">✓ You asked about this today. The hall office will reply here and by email.</div>';
-    return '<div class="qbox" data-id="' + esc(r.id) + '">⏰ <b>Open for ' + r.daysOpen + ' days.</b> Taking longer than usual?' +
+    return '<div class="qbox" data-id="' + esc(r.id) + '">⏰ <b>Open for ' + r.daysOpen + ' working days.</b> Taking longer than usual?' +
       '<br><button type="button" class="qopen">Ask the hall office</button>' +
       '<div class="qform" hidden><textarea maxlength="500" placeholder="e.g. Is there any update? When will it be fixed?"></textarea>' +
       '<button type="button" class="qsend">Send question</button><div class="qerr"></div></div></div>';

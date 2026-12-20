@@ -285,6 +285,16 @@
   .replies div { margin: 3px 0; white-space: pre-wrap; word-break: break-word; }
   .newtask { margin-bottom: 12px; }
   /* No open tasks: centred card with a large add button. */
+  .wkdays { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+  .wkday { display: inline-flex; align-items: center; gap: 5px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 11px; font-size: 14px; background: var(--card); }
+  .wkday input { margin: 0; width: 16px; height: 16px; }
+  .holrow { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+  .holrow.past { color: var(--muted); }
+  .holrow .toggle { width: auto; flex: 0 0 auto; margin: 0; padding: 4px 10px; }
+  .holadd { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+  .holadd .wide { grid-column: 1 / -1; }
+  .holadd .mini { font-size: 12.5px; color: var(--muted); }
+  .holadd input { margin: 2px 0 0; }
   .emptytasks { text-align: center; padding: 22px 16px; }
   .emptytasks .big { font-size: 34px; line-height: 1; margin-bottom: 6px; }
   .emptytasks > b { font-size: 16px; }
@@ -684,12 +694,14 @@
     }
     if (!res || !r.sortTime) return '';
     var s = new Date(r.sortTime + 6 * 3600000);                // the submission date in Dhaka time
-    var took = Math.max(0, Math.round((res - Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate())) / 86400000));
-    return took === 0 ? 'Resolved the same day' : 'Resolved in ' + took + (took === 1 ? ' day' : ' days');
+    var cal = Math.max(0, Math.round((res - Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate())) / 86400000));
+    var took = typeof r.resolvedDays === 'number' ? r.resolvedDays : cal;     // working days (from the server)
+    if (typeof r.resolvedCal === 'number') cal = r.resolvedCal;
+    return cal === 0 ? 'Resolved the same day' : 'Resolved in ' + took + (took === 1 ? ' day' : ' days');
   }
   function card(r) {
     var days = r.status === 'Resolved' ? resolvedTook(r) : r.daysOpen === '' ? '' :
-      (r.daysOpen === 0 ? 'Today' : r.daysOpen + (r.daysOpen === 1 ? ' day' : ' days'));
+      (r.daysOpen === 0 ? (r.calDays > 0 ? '0 days' : 'Today') : r.daysOpen + (r.daysOpen === 1 ? ' day' : ' days'));
     // Compact contact line: name · ID · Room · phone (tap to call) with the ✉ icon right beside it (tap to write).
     var phoneMail = [
       r.phone ? '<a href="tel:' + esc(String(r.phone).replace(/[^\d+]/g, '')) + '">📞 ' + esc(r.phone) + '</a>' : '',
@@ -802,7 +814,7 @@
     var giver = t.from === ME.role || ME.role === 'provost';
     var age = taskAge(t);
     var tdays = t.status === 'Done' || t.daysOpen === '' || t.daysOpen == null ? '' :
-      ' · ' + (t.daysOpen === 0 ? 'today' : t.daysOpen + (t.daysOpen === 1 ? ' day' : ' days'));
+      ' · ' + (t.daysOpen === 0 ? (t.calDays > 0 ? '0 days' : 'today') : t.daysOpen + (t.daysOpen === 1 ? ' day' : ' days'));
     var urgentT = !!t.urgent && t.status !== 'Done';
     // Created "2026-12-03 14:05": the date only; tap the top line to see the time.
     var cm = /^(\d{4}-\d{2}-\d{2}) (\d{1,2}:\d{2})$/.exec(t.created || '');
@@ -1075,6 +1087,22 @@
       if (s.type === 'choice') {
         html += '<select class="who" id="' + id + '"><option value="">' + esc('Default' + (s.def ? ' (' + s.def + ')' : '')) + '</option>' +
           s.options.map(function(o) { return '<option' + (o === s.value ? ' selected' : '') + '>' + esc(o) + '</option>'; }).join('') + '</select>';
+      } else if (s.type === 'weekdays') {
+        var cur = String(s.value || 'thu,fri').toLowerCase();
+        html += '<input type="hidden" id="' + id + '" value="' + esc(s.value || '') + '"><div class="wkdays" data-for="' + id + '">' +
+          ['sat', 'sun', 'mon', 'tue', 'wed', 'thu', 'fri'].map(function(d) {
+            return '<label class="wkday"><input type="checkbox" data-act="wk-day" value="' + d + '"' +
+              (cur !== 'none' && cur.indexOf(d) >= 0 ? ' checked' : '') + '>' + d.charAt(0).toUpperCase() + d.slice(1) + '</label>';
+          }).join('') + '</div>';
+      } else if (s.type === 'holidays') {
+        if (!HOLS) HOLS = parseHols(s.value);
+        html += '<input type="hidden" id="' + id + '" value="' + esc(s.value || '') + '">' +
+          '<div id="hol-box" data-for="' + id + '">' + holsHtml() + '</div>' +
+          '<div class="holadd"><div><div class="mini">From</div><input class="who" type="date" id="hol-from"></div>' +
+          '<div><div class="mini">To (for more than one day)</div><input class="who" type="date" id="hol-to"></div>' +
+          '<input class="who wide" id="hol-name" maxlength="60" placeholder="Name, e.g. Victory Day">' +
+          '<button type="button" class="toggle wide" data-act="hol-add">+ Add holiday</button></div>' +
+          '<div class="msg" id="hol-msg"></div>';
       } else if (s.type === 'code') {
         html += '<div style="display:flex;gap:8px;align-items:center"><input class="who secret" id="' + id + '" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" style="flex:1" placeholder="' +
           esc(s.isSet ? 'Set. Type 6 digits to change it' : (s.def ? 'Default ' + s.def + '. Type 6 digits to change it' : 'Not set. Type 6 digits')) + '">' +
@@ -1087,6 +1115,29 @@
     });
     return html + '<button type="button" class="save pvs" data-act="settings-save">Save settings</button>' +
       '<button type="button" class="save alt" data-act="settings-reload">Undo changes</button><div class="msg" id="set-msg"></div></div>';
+  }
+  // Holidays in Settings: kept here until "Save settings" (the hidden input holds the list as text).
+  var HOLS = null;
+  var MON3 = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], DAY3 = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  function parseHols(v) { try { var l = JSON.parse(v || '[]'); return Array.isArray(l) ? l : []; } catch (e) { return []; } }
+  function fmtYmd(ymd) {
+    var p = String(ymd).split('-'), d = new Date(Date.UTC(+p[0], +p[1] - 1, +p[2]));
+    return DAY3[d.getUTCDay()] + ' ' + d.getUTCDate() + ' ' + MON3[d.getUTCMonth()] + ' ' + d.getUTCFullYear();
+  }
+  function holsHtml() {
+    if (!HOLS.length) return '<div class="hint" style="font-size:13px;color:var(--muted)">No holidays yet.</div>';
+    var today = new Date(Date.now() + 6 * 3600000).toISOString().slice(0, 10);        // Dhaka date
+    return HOLS.map(function(h, i) {
+      return '<div class="holrow' + (h.to < today ? ' past' : '') + '"><span><b>' + esc(fmtYmd(h.from)) + (h.to !== h.from ? ' – ' + esc(fmtYmd(h.to)) : '') +
+        '</b>' + (h.name ? ' · ' + esc(h.name) : '') + '</span><button type="button" class="toggle" data-act="hol-del" data-i="' + i + '">Remove</button></div>';
+    }).join('');
+  }
+  function holsChanged(msg) {
+    HOLS.sort(function(a, b) { return a.from < b.from ? -1 : a.from > b.from ? 1 : 0; });
+    var box = $('hol-box');
+    $(box.getAttribute('data-for')).value = HOLS.length ? JSON.stringify(HOLS.map(function(h) { return { from: h.from, to: h.to, name: h.name }; })) : '';
+    box.innerHTML = holsHtml();
+    $('hol-msg').textContent = msg || '';
   }
   function saveSettings(b) {
     var changes = {}, m = $('set-msg');
@@ -1107,7 +1158,7 @@
         CODE = u + ':' + (changes.SWH_PROVOST_CODE || CODE.slice(at + 1));
         ls('swhDeskLogin', CODE); ls('swhDeskUser', u);
       }
-      SETTINGS = null; openPanel = null; toast(res.message); load(true);
+      SETTINGS = null; HOLS = null; openPanel = null; toast(res.message); load(true);
     }, failIn(m, b));
   }
   function userAction(act, b) {
@@ -1252,8 +1303,8 @@
       var selT = tasks.filter(function(t) { return taskHit(t) && taskSub(t) === filter; });
       var addB = newTaskButton();
       var tgs = filter === 'tasksdelayed' ? [
-        { key: 'overdue', title: 'Overdue office tasks · not done for ' + TASK_OVERDUE_DAYS + '+ days', items: selT.filter(function(t) { return taskAge(t) === 'overdue'; }) },
-        { key: 'stale', title: 'Office tasks not started · no reply for ' + TASK_STALE_DAYS + '+ days', items: selT.filter(function(t) { return taskAge(t) === 'stale'; }) }
+        { key: 'overdue', title: 'Overdue office tasks · not done for ' + TASK_OVERDUE_DAYS + '+ working days', items: selT.filter(function(t) { return taskAge(t) === 'overdue'; }) },
+        { key: 'stale', title: 'Office tasks not started · no reply for ' + TASK_STALE_DAYS + '+ working days', items: selT.filter(function(t) { return taskAge(t) === 'stale'; }) }
       ] : [{ key: 'other', title: filter === 'tasksnew' ? 'New · nobody has replied yet' : 'In progress · replied or forwarded', items: selT }];
       tgs = tgs.filter(function(g) { return g.items.length; });
       list.innerHTML = top + (addB ? '<div class="taskadd">' + addB + '</div>' : '') + newTaskForm() + (tgs.length ? tgs.map(function(g) {
@@ -1267,8 +1318,8 @@
     if (filter === 'tasks') {
       var shownT = tasks.filter(function(t) { return taskHit(t) && t.status !== 'Done'; });
       var tg = [
-        { key: 'overdue', title: 'Overdue office tasks · not done for ' + TASK_OVERDUE_DAYS + '+ days', items: [] },
-        { key: 'stale', title: 'Office tasks not started · no reply for ' + TASK_STALE_DAYS + '+ days', items: [] },
+        { key: 'overdue', title: 'Overdue office tasks · not done for ' + TASK_OVERDUE_DAYS + '+ working days', items: [] },
+        { key: 'stale', title: 'Office tasks not started · no reply for ' + TASK_STALE_DAYS + '+ working days', items: [] },
         { key: 'other', title: 'Office tasks on track', items: [] }
       ];
       shownT.forEach(function(t) { tg.filter(function(g) { return g.key === taskAge(t); })[0].items.push(t); });
@@ -1290,8 +1341,8 @@
         return;
       }
       var dg = [
-        { key: 'overdue', title: 'Overdue requisitions · open ' + OVERDUE_DAYS + '+ days', items: dReq.filter(function(r) { return ageGroup(r) === 'overdue'; }), fn: card },
-        { key: 'stale', title: 'Not started · Received for ' + STALE_RECEIVED_DAYS + '+ days', items: dReq.filter(function(r) { return ageGroup(r) === 'stale'; }), fn: card }
+        { key: 'overdue', title: 'Overdue requisitions · open ' + OVERDUE_DAYS + '+ working days', items: dReq.filter(function(r) { return ageGroup(r) === 'overdue'; }), fn: card },
+        { key: 'stale', title: 'Not started · Received for ' + STALE_RECEIVED_DAYS + '+ working days', items: dReq.filter(function(r) { return ageGroup(r) === 'stale'; }), fn: card }
       ];
       list.innerHTML = top + dg.filter(function(g) { return g.items.length; }).map(function(g) {
         return '<div class="group ' + g.key + '">' + esc(g.title) + ' <span class="gn">' + g.items.length + '</span></div>' + g.items.map(g.fn).join('');
@@ -1571,7 +1622,28 @@
       return;
     }
     if (act === 'settings-save') { saveSettings(b); return; }
-    if (act === 'settings-reload') { SETTINGS = null; render(); return; }
+    if (act === 'settings-reload') { SETTINGS = null; HOLS = null; render(); return; }
+    if (act === 'wk-day') {
+      var wk = b.closest('.wkdays');
+      var on = [].slice.call(wk.querySelectorAll('input:checked')).map(function(x) { return x.value; });
+      $(wk.getAttribute('data-for')).value = on.length ? on.join(',') : 'none';
+      return;
+    }
+    if (act === 'hol-add') {
+      var hf = $('hol-from').value, ht = $('hol-to').value || hf, hn = $('hol-name').value.trim();
+      if (!hf) { $('hol-msg').textContent = 'Choose the date (From).'; return; }
+      if (ht < hf) { $('hol-msg').textContent = '"To" must be on or after "From".'; return; }
+      if ((Date.parse(ht) - Date.parse(hf)) / 86400000 > 60) { $('hol-msg').textContent = 'At most 60 days in one holiday.'; return; }
+      HOLS.push({ from: hf, to: ht, name: hn.slice(0, 60) });
+      $('hol-from').value = ''; $('hol-to').value = ''; $('hol-name').value = '';
+      holsChanged('Added. Press "Save settings" to keep it.');
+      return;
+    }
+    if (act === 'hol-del') {
+      HOLS.splice(+b.getAttribute('data-i'), 1);
+      holsChanged('Removed. Press "Save settings" to keep this change.');
+      return;
+    }
     if (act === 'task-log') {
       var vby = $('vt-by').value, vtitle = $('nt-title').value.trim(), vdet = $('nt-details').value.trim(), vm = $('ntmsg');
       if (!vby) { vm.textContent = 'Choose who gave the order.'; return; }
