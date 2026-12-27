@@ -215,6 +215,27 @@
   .desc { margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
   .meta { margin-top: 2px; font-size: 12px; color: var(--muted); }
   .cat .loc { font-weight: 400; color: var(--muted); }
+  .visit { margin-top: 3px; font-size: 13.5px; }
+  .visit.past { color: var(--muted); }
+  .meta .plink { background: none; border: 0; padding: 0 2px; color: var(--brand); font: inherit; text-decoration: underline; cursor: pointer; }
+  /* The print copy (A4): only this is printed. Same layout as in HallDesk.html. */
+  #printout { display: none; }
+  @media print {
+    @page { size: A4; margin: 18mm 16mm; }
+    html, body.hasprint { background: #fff; }
+    body.hasprint > *:not(#printout) { display: none !important; }
+    body.hasprint > #printout { display: block; color: #000; background: #fff; font: 11.5pt/1.45 "Segoe UI", Roboto, Arial, sans-serif; }
+    #printout h2 { margin: 0; font-size: 16pt; text-align: center; }
+    #printout .psub { text-align: center; font-size: 12.5pt; margin: 2pt 0 14pt; }
+    #printout table { width: 100%; border-collapse: collapse; }
+    #printout td { border: 1px solid #777; padding: 5pt 8pt; vertical-align: top; word-break: break-word; }
+    #printout td:first-child { width: 32%; font-weight: 600; }
+    #printout .pdesc { white-space: pre-wrap; }
+    #printout .psign { margin-top: 18pt; break-inside: avoid; page-break-inside: avoid; }
+    #printout .plines { display: flex; gap: 40pt; margin-top: 46pt; }
+    #printout .plines div { flex: 2; border-top: 1px solid #000; padding-top: 3pt; text-align: center; }
+    #printout .plines div + div { flex: 1; }
+  }
   .contact { margin-top: 8px; font-size: 13px; color: var(--muted); line-height: 1.6; }
   .contact a { color: var(--brand); text-decoration: none; font-weight: 600; white-space: nowrap; }
   .contact .nowrap { white-space: nowrap; }
@@ -397,6 +418,7 @@
   <button class="install-close" type="button" aria-label="Close">×</button>
 </div>
 <main id="list"><div class="empty">Loading…</div></main>
+<div id="printout"></div>
 <footer class="credit">&copy; 2026 Developed by Dr Nazrul Islam</footer>
 <div class="toast" id="toast"></div>
 
@@ -849,7 +871,7 @@
     return m ? '<span class="hd">' + esc(m[1]) + '</span><span class="ht">, ' + esc(m[2]) + '</span>' : esc(at);
   }
   // Assignment-type entries (assigned / forwarded / Urgent mark): kept in the full history, not in the folded view.
-  function isAssignEntry(e) { return / assigned to | forwarded to | marked it Urgent| removed the Urgent mark/.test(e); }
+  function isAssignEntry(e) { return / assigned to | forwarded to | marked it Urgent| removed the Urgent mark| — Student: Visit time/.test(e); }
   // Folded history: the Provost / AP comments and student questions (the last 3, highlighted) and the last
   // entry that is not an assignment, in order. "History (n) ▾" is at the top; when the
   // history is open, "Hide history ▴" is at the top.
@@ -966,6 +988,32 @@
   function dayCount(text, key) {
     return esc(text).replace(/(\d+) (days?)$/, '<span class="dcount' + (showWd[key] ? ' showwd' : '') + '" role="button" title="Working days" data-wd="' + esc(key) + '">$1 <span class="wd">working </span>$2</span>');
   }
+  // The copy the student signs on paper (the same page as in HallDesk).
+  var PAGE_TITLE = document.title;
+  function printCopy(r) {
+    if (!r) return;
+    var hall = document.querySelector('[data-hall="address"]') || document.querySelector('header .org');
+    var when = r.submitted, s = r.sortTime ? new Date(r.sortTime + 6 * 3600000) : null;          // Dhaka time, with the year
+    if (s) when = s.getUTCDate() + ' ' + ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][s.getUTCMonth()] + ' ' + s.getUTCFullYear() + ', ' +
+      (s.getUTCHours() % 12 || 12) + ':' + ('0' + s.getUTCMinutes()).slice(-2) + (s.getUTCHours() < 12 ? ' AM' : ' PM');
+    var row = function(label, text, cls) { return '<tr><td>' + label + '</td><td' + (cls ? ' class="' + cls + '"' : '') + '>' + (esc(text) || '&nbsp;') + '</td></tr>'; };
+    var v = r.desk && r.desk.visit;
+    $('printout').innerHTML = '<h2>' + esc(hall.textContent.trim()) + '</h2><div class="psub">Student Requisition</div><table>' +
+      row('Requisition ID', r.id) + row('Submitted', when) + row('Name', r.name) + row('Student ID', r.studentId) + row('Room No', r.room) +
+      row('Phone', r.phone) + row('Email', r.email) + row('Category', r.category) + (r.location ? row('Location', r.location) : '') +
+      row('Urgency', r.urgency) + (v && v.text ? row('Available for the visit', v.text) : '') + row('Description', r.description, 'pdesc') + '</table>' +
+      '<div class="psign">I confirm that the information above is correct.<div class="plines"><div>Student\'s signature</div><div>Date</div></div></div>';
+    document.body.classList.add('hasprint');
+    document.title = r.id;                                   // the file name when saved as PDF
+    window.print();
+  }
+  window.addEventListener('afterprint', function() { document.title = PAGE_TITLE; });
+  // When the student is available for the visit (chosen in HallDesk).
+  function visitHtml(r) {
+    var v = r.desk && r.desk.visit; if (!v || !v.text || r.status === 'Resolved') return '';
+    var past = String(v.d) < new Date(Date.now() + 6 * 3600000).toISOString().slice(0, 10);          // Dhaka date
+    return '<div class="visit' + (past ? ' past' : '') + '">Student available: <b>' + esc(v.text) + '</b>' + (past ? ' (date passed)' : '') + '</div>';
+  }
   function card(r) {
     var days = r.status === 'Resolved' ? resolvedTook(r) : r.daysOpen === '' ? '' :
       (r.daysOpen === 0 ? (r.calDays > 0 ? '0 days' : 'Today') : r.daysOpen + (r.daysOpen === 1 ? ' day' : ' days'));
@@ -1002,7 +1050,8 @@
       '<div class="cat">' + esc(r.category || 'No category') + (r.location ? ' <span class="loc">· ' + esc(r.location) + '</span>' : '') + '</div>' +
       '<div class="desc">' + esc(r.description) + '</div>' +
       (contact ? '<div class="contact">' + contact + '</div>' : '') +
-      '<div class="meta">Submitted ' + esc(r.submitted) + '</div>' +
+      visitHtml(r) +
+      '<div class="meta">Submitted ' + esc(r.submitted) + ' · <button type="button" class="plink" data-act="print">Print copy</button></div>' +
       historyHtml(r) +
       (r.status !== 'Resolved' ? partsLine(r.desk && r.desk.resolvedParts, 'resolved') : '');
     // Comments and assignments are not repeated in boxes: they are in the history (comments highlighted),
@@ -1365,7 +1414,7 @@
     var group = '';
     SETTINGS.forEach(function(s, i) {
       if (s.group !== group) { group = s.group; html += '<div class="group" style="margin-top:14px">' + esc(group) + '</div>'; }
-      var id = 'set-' + i, def = s.def ? ' (default ' + s.def + ')' : '';
+      var id = 'set-' + i, def = s.def && s.type !== 'hours' ? ' (default ' + s.def + ')' : '';
       html += '<label for="' + id + '">' + esc(s.label) + esc(s.type === 'code' ? '' : def) + '</label>';
       if (s.type === 'choice') {
         html += '<select class="who" id="' + id + '"><option value="">' + esc('Default' + (s.def ? ' (' + s.def + ')' : '')) + '</option>' +
@@ -1386,6 +1435,10 @@
           '<input class="who wide" id="hol-name" maxlength="60" placeholder="Name, e.g. Victory Day">' +
           '<button type="button" class="toggle wide" data-act="hol-add">+ Add holiday</button></div>' +
           '<div class="msg" id="hol-msg"></div>';
+      } else if (s.type === 'hours') {
+        html += '<textarea class="who" id="' + id + '" rows="5" autocomplete="off" spellcheck="false">' + esc(s.value || s.def) + '</textarea>' +
+          '<div class="hint" style="font-size:13px;color:var(--muted)">One line for a day or days (Mon, or Sat, Sun). "Other days" is every day without its own line. ' +
+          'Put months in brackets for a season, e.g. (Nov-Feb). "Closed" = no visits. No time is offered in the Break, on weekend days or on holidays. Empty = the default.</div>';
       } else if (s.type === 'code') {
         html += '<div style="display:flex;gap:8px;align-items:center"><input class="who secret" id="' + id + '" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" style="flex:1" placeholder="' +
           esc(s.isSet ? 'Set. Type 6 digits to change it' : (s.def ? 'Default ' + s.def + '. Type 6 digits to change it' : 'Not set. Type 6 digits')) + '">' +
@@ -1426,6 +1479,7 @@
     var changes = {}, m = $('set-msg');
     SETTINGS.forEach(function(s, i) {
       var v = $('set-' + i).value.trim();
+      if (s.type === 'hours' && v === s.def) v = '';               // unchanged default text
       if (s.type === 'code') { if (v) changes[s.key] = v; }
       else if (v !== (s.value || '')) changes[s.key] = v;
     });
@@ -2106,6 +2160,7 @@
     if (!c) return;
     var id = c.getAttribute('data-id');
     if (act === 'hist') { openHist[id] = !openHist[id]; render(); return; }
+    if (act === 'print') { printCopy(all.filter(function(r) { return r.id === id; })[0]); return; }
     // 📞 beside a name in the Assign panel: show / hide that person's name and number (no re-render,
     // so ticks and typed notes stay).
     if (act === 'open-status') { openPanel = 'status:' + id; render(); }

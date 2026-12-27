@@ -86,6 +86,39 @@
                 color: var(--text); font-size: 15px; cursor: pointer; }
   .seg button.on { background: var(--brand); color: var(--brand-text); border-color: transparent; font-weight: 600; }
   .seg button.on.urgent { background: var(--urgent-text); }
+  /* Visit time: day and 1-hour times (one or more). */
+  .vrow { display: flex; flex-wrap: wrap; gap: 8px; }
+  .vrow + .vrow { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .vrow button { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--text); font-size: 14px; cursor: pointer; }
+  .vrow button.on { background: var(--brand); color: var(--brand-text); border-color: transparent; font-weight: 600; }
+  .vhint { margin-top: 6px; font-size: 13px; color: var(--muted); }
+  .vhint:empty { display: none; }
+  /* My requisitions: change the visit time, print a copy. */
+  .vbox .vform { margin-top: 10px; }
+  .cbtn { margin-top: 8px; border: 1px solid var(--brand); border-radius: 8px; background: none; color: var(--brand); padding: 8px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .cbtn.vsave { background: var(--brand); color: var(--card); }
+  .cbtn.plain { border-color: transparent; padding: 8px 6px; text-decoration: underline; }
+  .cbtn:disabled { opacity: .6; }
+  .vbox .verr { margin-top: 6px; font-size: 13.5px; font-weight: 600; color: var(--error); }
+  .vbox .verr:empty { display: none; }
+  /* The print copy (A4): only this is printed. */
+  #printout { display: none; }
+  @media print {
+    @page { size: A4; margin: 18mm 16mm; }
+    html, body.hasprint { background: #fff; }
+    body.hasprint > *:not(#printout) { display: none !important; }
+    body.hasprint > #printout { display: block; color: #000; background: #fff; font: 11.5pt/1.45 "Segoe UI", Roboto, Arial, sans-serif; }
+    #printout h2 { margin: 0; font-size: 16pt; text-align: center; }
+    #printout .psub { text-align: center; font-size: 12.5pt; margin: 2pt 0 14pt; }
+    #printout table { width: 100%; border-collapse: collapse; }
+    #printout td { border: 1px solid #777; padding: 5pt 8pt; vertical-align: top; word-break: break-word; }
+    #printout td:first-child { width: 32%; font-weight: 600; }
+    #printout .pdesc { white-space: pre-wrap; }
+    #printout .psign { margin-top: 18pt; break-inside: avoid; page-break-inside: avoid; }
+    #printout .plines { display: flex; gap: 40pt; margin-top: 46pt; }
+    #printout .plines div { flex: 2; border-top: 1px solid #000; padding-top: 3pt; text-align: center; }
+    #printout .plines div + div { flex: 1; }
+  }
   .primary { margin-top: 18px; width: 100%; padding: 13px; border: 0; border-radius: 10px; background: var(--brand);
              color: var(--brand-text); font-size: 16px; font-weight: 600; cursor: pointer; }
   .primary:disabled { opacity: .6; }
@@ -188,6 +221,12 @@
       <input id="location" placeholder="e.g. 3rd floor washroom, east wing">
       <label for="description">Description</label>
       <textarea id="description" required placeholder="What is the problem, and since when?"></textarea>
+      <div id="visitbox" hidden>
+        <label>When are you available for the visit? <span class="opt" id="visitopt">(optional)</span></label>
+        <div class="vrow" id="vdays"></div>
+        <div class="vrow" id="vslots" hidden></div>
+        <div class="vhint" id="vhint" role="status"></div>
+      </div>
       <label>How urgent is this issue?</label>
       <div class="seg" id="urgency"></div>
       <button class="primary" id="submit" type="submit">Submit requisition</button>
@@ -212,7 +251,9 @@
       <div class="big" id="done-id"></div>
       <div class="muted" id="done-email"></div>
       <p class="muted">Keep this Requisition ID. You will get an email each time its status changes.</p>
-      <button class="primary" id="done-track" type="button">See my requisitions</button>
+      <p>Please print this copy and sign it.</p>
+      <button class="primary" id="done-print" type="button">Print copy to sign</button>
+      <button class="secondary" id="done-track" type="button">See my requisitions</button>
       <button class="secondary" id="done-another" type="button">Submit another requisition</button>
     </div>
   </section>
@@ -241,6 +282,7 @@
     <div id="results"></div>
   </section>
 </main>
+<div id="printout"></div>
 <footer class="credit">&copy; 2026 Developed by Dr Nazrul Islam</footer>
 
 <script src="config.js"></script>
@@ -263,6 +305,7 @@
     swhResidentLookup: function (a) { return swhApi('lookup', { email: a[0], studentId: a[1], verifyCode: a[2], verifyToken: a[3] }); },
     swhResidentQuery: function (a) { return swhApi('query', { email: a[0], verifyCode: '', verifyToken: a[1], requestId: a[2], text: a[3] }); },
     swhResidentReply: function (a) { return swhApi('reply', { email: a[0], verifyCode: '', verifyToken: a[1], requestId: a[2], text: a[3] }); },
+    swhResidentVisit: function (a) { return swhApi('visit', { email: a[0], verifyCode: '', verifyToken: a[1], requestId: a[2], visit: a[3] }); },
     swhResidentRate: function (a) { return swhApi('rate', { email: a[0], verifyCode: '', verifyToken: a[1], requestId: a[2], stars: a[3], text: a[4] }); }
   };
   function call(fn, args, ok, fail) {
@@ -285,7 +328,44 @@
     return host === emailDomain || host.slice(-(emailDomain.length + 1)) === '.' + emailDomain;
   }
 
+  // Visit time: the days and 1-hour times come from the server (office hours, without weekends and holidays).
+  var VISIT = null, visitDay = '', visitHours = [];
+  function slotsOf(v, day) { return ((v ? v.days : []).filter(function(x) { return x.d === day; })[0] || { s: [] }).s; }
+  function openHours(slots, hours) { return hours.filter(function(h) { return slots.some(function(s) { return s[0] === h; }); }); }
+  function daysHtmlOf(v, day) {
+    return v.days.map(function(x) {
+      return '<button type="button" data-d="' + esc(x.d) + '" aria-pressed="' + (x.d === day) + '"' + (x.d === day ? ' class="on"' : '') + '>' + esc(x.t) + '</button>';
+    }).join('');
+  }
+  function slotsHtmlOf(slots, hours) {
+    return slots.map(function(s) {
+      var on = hours.indexOf(s[0]) >= 0;
+      return '<button type="button" data-h="' + Number(s[0]) + '" aria-pressed="' + on + '"' + (on ? ' class="on"' : '') + '>' + esc(s[1]) + '</button>';
+    }).join('');
+  }
+  function flip(hours, h) { var i = hours.indexOf(h); if (i >= 0) hours.splice(i, 1); else hours.push(h); }
+  function drawVisit(v) {
+    VISIT = v && v.days && v.days.length ? v : null;
+    var slots = slotsOf(VISIT, visitDay);
+    if (!slots.length) visitDay = '';
+    visitHours = openHours(slots, visitHours);
+    $('visitbox').hidden = !VISIT;
+    if (!VISIT) return;
+    $('visitopt').hidden = !!VISIT.required;
+    $('vdays').innerHTML = daysHtmlOf(VISIT, visitDay);
+    $('vslots').hidden = !visitDay;
+    $('vslots').innerHTML = slotsHtmlOf(slots, visitHours);
+    $('vhint').textContent = !visitDay ? 'Tap a day to see the times.' : 'Tap every time that suits you.' + (VISIT.required ? '' : ' Tap the day again to clear it.');
+  }
+  $('visitbox').addEventListener('click', function(e) {
+    var b = e.target.closest('button'); if (!b) return;
+    if (b.hasAttribute('data-d')) { var d = b.getAttribute('data-d'); visitDay = d === visitDay ? '' : d; visitHours = []; }
+    else flip(visitHours, +b.getAttribute('data-h'));
+    drawVisit(VISIT);
+  });
+
   function drawConfig(cfg) {
+    drawVisit(cfg.visit);
     verifyNeeded = !!cfg.verifyEmail;
     if (cfg.emailDomain) {
       emailDomain = cfg.emailDomain;
@@ -314,7 +394,8 @@
     var f = {
       email: $('email').value.trim(), studentId: $('studentId').value.trim(), name: $('name').value.trim(),
       room: $('room').value.trim(), phone: $('phone').value.trim(), category: $('category').value, location: $('location').value.trim(),
-      description: $('description').value.trim(), urgency: urgency
+      description: $('description').value.trim(), urgency: urgency,
+      visit: visitDay ? { d: visitDay, h: visitHours.slice() } : null
     };
     var missing = [];
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email)) missing.push('a valid email');
@@ -329,6 +410,8 @@
     if (!/^\+?\d{10,15}$/.test(f.phone.replace(/[\s\-().]/g, ''))) missing.push('a valid phone number');
     if (!f.category) missing.push('category');
     if (!f.description) missing.push('description');
+    if (visitDay && !visitHours.length) missing.push('at least one time for the visit');
+    else if (VISIT && VISIT.required && !visitDay) missing.push('when you are available for the visit');
     if (missing.length) { $('form-error').textContent = 'Please fill in: ' + missing.join(', ') + '.'; return; }
     $('form-error').textContent = '';
     pending = f;
@@ -419,7 +502,10 @@
       // the server's one-minute trigger is only the backup.
       Promise.resolve().then(function() { return swhApi('afterSubmit', {}); }).catch(function() {});
       lastSubmitted = { email: f.email, studentId: f.studentId };
+      lastCopy = { id: res.requestId, submitted: res.submitted || new Date().toLocaleString('en-GB'), email: f.email, category: f.category, location: f.location,
+        description: f.description, urgency: f.urgency, visit: res.visit || '', person: { name: f.name, studentId: f.studentId, room: f.room, phone: f.phone } };
       ['email', 'studentId', 'name', 'room', 'phone', 'category', 'location', 'description'].forEach(function(k) { $(k).value = ''; });
+      visitDay = ''; visitHours = []; drawVisit(VISIT);
       pending = null;
       window.scrollTo(0, 0);
     }, function(err) {
@@ -429,6 +515,10 @@
         verifyNeeded = true; setVerifyPass(f.email, ''); delete f.verifyToken;
         sendCode();
         return;
+      }
+      if (/choose the day and time again/.test(msg)) {   // the page was open for long: show the times offered now
+        $('verify').hidden = true; $('form').hidden = false;
+        call('swhResidentConfig', [], function(cfg) { drawVisit(cfg.visit); }, function() {});
       }
       showError((inVerify() ? '' : 'Not submitted: ') + msg);
     });
@@ -445,6 +535,25 @@
   $('verify-resend').addEventListener('click', function() { $('verify-error').textContent = ''; sendCode(); });
   $('verify-back').addEventListener('click', function() { $('verify').hidden = true; $('form').hidden = false; });
   $('done-another').addEventListener('click', function() { $('done').hidden = true; $('verify').hidden = true; $('form').hidden = false; });
+
+  // The print copy: the student signs it on paper (or saves it as PDF in the print window).
+  // A line the page does not know (person is empty without email verification) is left blank to fill in by hand.
+  var lastCopy = null, PAGE_TITLE = document.title;
+  function printCopy(r) {
+    if (!r) return;
+    var p = r.person || {}, hall = document.querySelector('[data-hall="address"]') || document.querySelector('header .org');
+    var row = function(label, text, cls) { return '<tr><td>' + label + '</td><td' + (cls ? ' class="' + cls + '"' : '') + '>' + (esc(text) || '&nbsp;') + '</td></tr>'; };
+    $('printout').innerHTML = '<h2>' + esc(hall.textContent.trim()) + '</h2><div class="psub">Student Requisition</div><table>' +
+      row('Requisition ID', r.id) + row('Submitted', r.submitted) + row('Name', p.name) + row('Student ID', p.studentId) + row('Room No', p.room) +
+      row('Phone', p.phone) + row('Email', r.email) + row('Category', r.category) + (r.location ? row('Location', r.location) : '') +
+      row('Urgency', r.urgency) + (r.visit ? row('Available for the visit', r.visit) : '') + row('Description', r.description, 'pdesc') + '</table>' +
+      '<div class="psign">I confirm that the information above is correct.<div class="plines"><div>Student\'s signature</div><div>Date</div></div></div>';
+    document.body.classList.add('hasprint');
+    document.title = r.id;                                   // the file name when saved as PDF
+    window.print();
+  }
+  window.addEventListener('afterprint', function() { document.title = PAGE_TITLE; });
+  $('done-print').addEventListener('click', function() { printCopy(lastCopy); });
 
   $('done-track').addEventListener('click', function() {
     $('t-email').value = lastSubmitted.email;
@@ -510,6 +619,8 @@
       if (res.verifyToken) { setVerifyPass(t.email, res.verifyToken); t.verifyToken = res.verifyToken; delete t.verifyCode; }
       $('t-verify').hidden = true; $('lookup').hidden = false;
       var list = res.requests || [];
+      listById = {};
+      list.forEach(function(r) { r.email = t.email; listById[r.id] = r; });
       var overdueDays = Number(res.overdueDays) || 7;
       // Older resolved requisitions moved to the archive: show only how many (no details).
       var archivedN = Number(res.archivedCount) || 0;
@@ -527,9 +638,11 @@
               '<div class="cat">' + esc(r.category) + '</div>' +
               '<div class="desc">' + esc(r.description) + '</div>' +
               '<div class="meta">' + (r.location ? esc(r.location) + ' · ' : '') + 'Submitted ' + esc(r.submitted) + '</div>' +
+              visitHtml(r) +
               steps(r.status) +
               updatesHtml(r.updates) +
               replyHtml(r) + queryHtml(r, overdueDays) + rateHtml(r) +
+              ('person' in r ? '<button type="button" class="cbtn printbtn" data-id="' + esc(r.id) + '">Print copy to sign</button>' : '') +
               '</div>';
           }).join('') + archivedNote;
     }, function(err) {
@@ -566,7 +679,7 @@
     // assignment ("assigned to", "forwarded to", Urgent mark), with "History (n) ▾" at the top.
     // Open: everything, with "Hide history ▴" at the top.
     var isCmt = function(e) { return / (comment|query|Student reply): /.test(e); };
-    var isAssign = function(e) { return / assigned to | forwarded to | marked it Urgent| removed the Urgent mark/.test(e); };
+    var isAssign = function(e) { return / assigned to | forwarded to | marked it Urgent| removed the Urgent mark| — Student: Visit time/.test(e); };
     var cmts = [], lastWork = -1;
     all.forEach(function(e, i) { if (isCmt(e)) cmts.push(i); else if (!isAssign(e)) lastWork = i; });
     if (lastWork < 0 && !cmts.length) lastWork = all.length - 1;
@@ -638,6 +751,62 @@
     });
     return true;
   }
+  // The visit time: shown, and changed or removed until the requisition is Resolved (r.canVisit comes from the server;
+  // an older server does not send it). The days and times are asked from the server again when it is opened.
+  var listById = {};
+  function visitHtml(r) {
+    var line = r.visit && r.status !== 'Resolved' ? '<div class="meta">You are available: <b>' + esc(r.visit) + '</b></div>' : '';
+    return !r.canVisit ? line : '<div class="vbox" data-id="' + esc(r.id) + '">' + line +
+      '<button type="button" class="cbtn vopen">' + (r.visit ? 'Change visit time' : 'Add a visit time') + '</button><div class="vform" hidden></div></div>';
+  }
+  function drawVform(box, err) {
+    var c = box.vpick, r = listById[box.getAttribute('data-id')], slots = slotsOf(c.v, c.day);
+    box.querySelector('.vform').innerHTML = '<div class="vrow">' + daysHtmlOf(c.v, c.day) + '</div>' +
+      (c.day ? '<div class="vrow">' + slotsHtmlOf(slots, c.hours) + '</div>' : '') +
+      '<div class="vhint">' + (c.day ? 'Tap every time that suits you.' : 'Tap a day to see the times.') + '</div>' +
+      '<button type="button" class="cbtn vsave">Save time</button>' +
+      (r && r.visit && !c.v.required ? ' <button type="button" class="cbtn plain vremove">Remove time</button>' : '') +
+      ' <button type="button" class="cbtn plain vcancel">Cancel</button><div class="verr" role="alert">' + esc(err || '') + '</div>';
+  }
+  function closeVform(box, err) {
+    box.vpick = null; box.querySelector('.vopen').hidden = false;
+    var form = box.querySelector('.vform'); form.hidden = !err; form.innerHTML = err ? '<div class="verr">' + esc(err) + '</div>' : '';
+  }
+  function openVform(box, err) {
+    var r = listById[box.getAttribute('data-id')] || {}, form = box.querySelector('.vform');
+    box.querySelector('.vopen').hidden = true; form.hidden = false; form.innerHTML = '<div class="vhint">Loading the times…</div>';
+    call('swhResidentConfig', [], function(cfg) {
+      var v = cfg.visit; if (!v || !v.days || !v.days.length) { closeVform(box, 'No visit times are offered at the moment.'); return; }
+      var sel = r.visitSel || { d: '', h: [] }, slots = slotsOf(v, sel.d);
+      box.vpick = { v: v, day: slots.length ? sel.d : '', hours: openHours(slots, sel.h || []) };
+      drawVform(box, err);
+    }, function(e) { closeVform(box, 'Could not load the times: ' + (e && e.message || e)); });
+  }
+  function visitClick(e) {
+    var box = e.target.closest('.vbox'); if (!box) return false;
+    var b = e.target.closest('button'); if (!b) return false;
+    var is = function(c) { return b.classList.contains(c); }, c = box.vpick;
+    if (is('vopen')) { openVform(box); return true; }
+    if (!c || !tracking) return true;
+    if (is('vcancel')) { closeVform(box); return true; }
+    if (b.hasAttribute('data-d')) { c.day = c.day === b.getAttribute('data-d') ? '' : b.getAttribute('data-d'); c.hours = []; drawVform(box); return true; }
+    if (b.hasAttribute('data-h')) { flip(c.hours, +b.getAttribute('data-h')); drawVform(box); return true; }
+    if (is('vsave') && !(c.day && c.hours.length)) { drawVform(box, c.day ? 'Please choose at least one time.' : 'Please choose a day and time.'); return true; }
+    if (!is('vsave') && !is('vremove')) return true;
+    var visit = is('vsave') ? { d: c.day, h: c.hours.slice() } : null;
+    Array.prototype.forEach.call(box.querySelectorAll('.vform button'), function(x) { x.disabled = true; });
+    b.textContent = 'Saving…';
+    call('swhResidentVisit', [tracking.email, tracking.verifyToken || getVerifyPass(tracking.email) || '', box.getAttribute('data-id'), visit], function() {
+      box.vpick = null;
+      box.innerHTML = '<div class="meta"><b>✓ ' + (visit ? 'Your new visit time was sent to the hall office.' : 'Your visit time was removed.') + '</b></div>';
+      setTimeout(doLookup, 1500);            // shows the new time
+    }, function(err) {
+      var msg = err && err.message || String(err);
+      if (/choose the day and time again/.test(msg)) { openVform(box, msg); return; }          // the page was open for long
+      drawVform(box, /VERIFY_REQUIRED/.test(msg) ? 'Please look up your requisitions again (confirm your email), then change the time.' : msg);
+    });
+    return true;
+  }
   // Reply to a comment by the Provost / an AP (r.canReply comes from the server; an older server does not send it).
   function replyHtml(r) {
     return !r.canReply ? '' : '<div class="pbox" data-id="' + esc(r.id) + '"><button type="button" class="popen">Reply to the comment</button>' +
@@ -674,7 +843,8 @@
       '<button type="button" class="qsend">Send question</button><div class="qerr"></div></div></div>';
   }
   $('results').addEventListener('click', function(e) {
-    if (rateClick(e) || replyClick(e)) return;
+    if (rateClick(e) || replyClick(e) || visitClick(e)) return;
+    var pb = e.target.closest('.printbtn'); if (pb) { printCopy(listById[pb.getAttribute('data-id')]); return; }
     var dc = e.target.closest('.dcount'); if (dc) { dc.classList.toggle('showwd'); return; }
     var qo = e.target.closest('.qopen');
     if (qo) { qo.hidden = true; var f = qo.parentNode.querySelector('.qform'); f.hidden = false; f.querySelector('textarea').focus(); return; }
