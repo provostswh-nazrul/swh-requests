@@ -57,6 +57,14 @@
   .rbox .rchange { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
   .rbox .rerr { margin-top: 6px; font-weight: 600; color: var(--error); }
   .rbox .rerr:empty { display: none; }
+  /* The Provost / an AP commented: the student may reply (once to each comment). */
+  .pbox { margin-top: 10px; }
+  .pbox .popen, .pbox .psend { border: 1px solid var(--brand); border-radius: 8px; background: none; color: var(--brand); padding: 8px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .pbox .psend { margin-top: 8px; background: var(--brand); color: var(--card); }
+  .pbox textarea { min-height: 70px; }
+  .pbox .perr { margin-top: 6px; font-size: 13.5px; font-weight: 600; color: var(--error); }
+  .pbox .perr:empty { display: none; }
+  .pbox.sent { padding: 10px 12px; border-radius: 10px; font-size: 13.5px; background: var(--progress-bg); color: var(--progress-text); }
   .qbox.sent { background: var(--progress-bg); color: var(--progress-text); }
   header .org { font-size: 12px; opacity: .85; margin-top: 1px; }
   header p { margin: 4px 0 12px; font-size: 13px; opacity: .9; }
@@ -254,6 +262,7 @@
     swhResidentSubmit: function (a) { return swhApi('submit', { request: a[0] }); },
     swhResidentLookup: function (a) { return swhApi('lookup', { email: a[0], studentId: a[1], verifyCode: a[2], verifyToken: a[3] }); },
     swhResidentQuery: function (a) { return swhApi('query', { email: a[0], verifyCode: '', verifyToken: a[1], requestId: a[2], text: a[3] }); },
+    swhResidentReply: function (a) { return swhApi('reply', { email: a[0], verifyCode: '', verifyToken: a[1], requestId: a[2], text: a[3] }); },
     swhResidentRate: function (a) { return swhApi('rate', { email: a[0], verifyCode: '', verifyToken: a[1], requestId: a[2], stars: a[3], text: a[4] }); }
   };
   function call(fn, args, ok, fail) {
@@ -520,7 +529,7 @@
               '<div class="meta">' + (r.location ? esc(r.location) + ' · ' : '') + 'Submitted ' + esc(r.submitted) + '</div>' +
               steps(r.status) +
               updatesHtml(r.updates) +
-              queryHtml(r, overdueDays) + rateHtml(r) +
+              replyHtml(r) + queryHtml(r, overdueDays) + rateHtml(r) +
               '</div>';
           }).join('') + archivedNote;
     }, function(err) {
@@ -556,7 +565,7 @@
     // Folded: the Provost / AP comments and questions (the last 3, highlighted) and the last entry that is not an
     // assignment ("assigned to", "forwarded to", Urgent mark), with "History (n) ▾" at the top.
     // Open: everything, with "Hide history ▴" at the top.
-    var isCmt = function(e) { return / (comment|query): /.test(e); };
+    var isCmt = function(e) { return / (comment|query|Student reply): /.test(e); };
     var isAssign = function(e) { return / assigned to | forwarded to | marked it Urgent| removed the Urgent mark/.test(e); };
     var cmts = [], lastWork = -1;
     all.forEach(function(e, i) { if (isCmt(e)) cmts.push(i); else if (!isAssign(e)) lastWork = i; });
@@ -629,6 +638,32 @@
     });
     return true;
   }
+  // Reply to a comment by the Provost / an AP (r.canReply comes from the server; an older server does not send it).
+  function replyHtml(r) {
+    return !r.canReply ? '' : '<div class="pbox" data-id="' + esc(r.id) + '"><button type="button" class="popen">Reply to the comment</button>' +
+      '<div class="pform" hidden><textarea maxlength="500" aria-label="Your reply" placeholder="Write your reply to the hall office"></textarea>' +
+      '<button type="button" class="psend">Send reply</button><div class="perr"></div></div></div>';
+  }
+  function replyClick(e) {
+    var box = e.target.closest('.pbox'); if (!box) return false;
+    if (e.target.closest('.popen')) {
+      e.target.closest('.popen').hidden = true; box.querySelector('.pform').hidden = false; box.querySelector('textarea').focus(); return true;
+    }
+    var send = e.target.closest('.psend'); if (!send || !tracking) return true;
+    var txt = box.querySelector('textarea').value.trim(), errEl = box.querySelector('.perr');
+    if (!txt) { errEl.textContent = 'Please write your reply.'; return true; }
+    errEl.textContent = ''; send.disabled = true; send.textContent = 'Sending…';
+    call('swhResidentReply', [tracking.email, tracking.verifyToken || getVerifyPass(tracking.email) || '', box.getAttribute('data-id'), txt], function() {
+      box.className = 'pbox sent';
+      box.textContent = '✓ Your reply was sent to the hall office.';
+      setTimeout(doLookup, 1500);            // shows the reply in the history
+    }, function(err) {
+      send.disabled = false; send.textContent = 'Send reply';
+      var msg = err && err.message || String(err);
+      errEl.textContent = /VERIFY_REQUIRED/.test(msg) ? 'Please look up your requisitions again (confirm your email), then reply.' : msg;
+    });
+    return true;
+  }
   // Overdue (open overdueDays+ days, not resolved): ask the hall office about the delay, once a day.
   function queryHtml(r, overdueDays) {
     if (r.status === 'Resolved' || typeof r.daysOpen !== 'number' || r.daysOpen < overdueDays) return '';
@@ -639,7 +674,7 @@
       '<button type="button" class="qsend">Send question</button><div class="qerr"></div></div></div>';
   }
   $('results').addEventListener('click', function(e) {
-    if (rateClick(e)) return;
+    if (rateClick(e) || replyClick(e)) return;
     var dc = e.target.closest('.dcount'); if (dc) { dc.classList.toggle('showwd'); return; }
     var qo = e.target.closest('.qopen');
     if (qo) { qo.hidden = true; var f = qo.parentNode.querySelector('.qform'); f.hidden = false; f.querySelector('textarea').focus(); return; }

@@ -147,6 +147,10 @@
   .pill.turgent { background: var(--stale-line); color: var(--stale-badge-text); }
   .replies .hcmt { background: var(--progress-bg); color: var(--progress-text); border-radius: 6px; padding: 2px 6px; }
   .replies .histbtn { display: block; }
+  .linkrow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 12px; }
+  /* My own comment, still inside the 5 minutes: press and hold it (or tap Edit) to correct it. */
+  .canedit { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .cedit { background: none; border: 0; padding: 0 2px 0 6px; color: var(--brand); font: inherit; font-weight: 700; white-space: nowrap; cursor: pointer; }
   .pill.tag.mine { background: var(--pv); color: var(--pv-text); }
   /* Header icons 🔴 Urgent / 📌 Assigned with a number badge; shown only when there is something. */
   /* 🔴 📍 📌 row: wide gaps so a number badge never covers the next button. */
@@ -857,12 +861,87 @@
     var keep = cmts.slice(-3); if (lastWork >= 0) keep.push(lastWork);
     return all.filter(function(e, i) { return keep.indexOf(i) >= 0; });
   }
+  // ---- Correcting my own comment (requisition) or reply (task) within 5 minutes ----
+  var EDIT_MS = 5 * 60 * 1000, LOADED_AT = 0, editEnds = 0, editTimer = null;
+  function serverNow() { return LOADED_MS + Date.now() - LOADED_AT; }        // the phone's own clock may be wrong
+  function editable(list, x, time, kind) {
+    if (!SRV2 || !x[time] || x.by !== ME.role) return false;
+    var end = x[time] + EDIT_MS, i = list.indexOf(x);
+    if (serverNow() >= end) return false;
+    if (list.slice(i + 1).some(function(n) { return n.by !== ME.role && (kind === 't' || n.type === 'reply' || n.type === 'comment'); })) return false;
+    if (!editEnds || end < editEnds) editEnds = end;
+    return true;
+  }
+  function editAttrs(ms) { return ' canedit" title="Press and hold to edit" data-ed="' + ms; }
+  function editBtn(ms) { return ' <button type="button" class="cedit" data-act="open-cedit" data-ms="' + ms + '">✎ Edit</button>'; }
+  function flatText(s) { return String(s).replace(/\s+/g, ' ').trim(); }
+  // The comment / reply being edited on this card, or null.
+  function ceditItem(kind, x) {
+    var m = /^cedit:(\w):([^:]+):(\d+)$/.exec(openPanel || '');
+    if (!m || m[1] !== kind || m[2] !== x.id) return null;
+    return (kind === 'r' ? notices(x) : x.replies).filter(function(n) { return n.by === ME.role && (n.atMs || n.ms) === +m[3]; })[0] || null;
+  }
+  function ceditPanel(kind, x) {
+    var n = ceditItem(kind, x), d = drafts[openPanel];
+    return '<div class="panel"><label for="ce-text">Edit your ' + (kind === 'r' ? 'comment' : 'reply') + '</label>' +
+      '<textarea id="ce-text" maxlength="' + (kind === 'r' ? 1000 : 1500) + '">' + esc(d ? d.value : n.text) + '</textarea>' +
+      '<div class="hint" style="font-size:13px;color:var(--muted);margin-top:6px">It will show “(edited)”. An email already sent keeps the earlier words.</div>' +
+      '<button type="button" class="save pvs" data-act="cedit-save">Save changes</button>' +
+      '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="ce-msg"></div></div>';
+  }
+  function openCedit(cardEl, ms) {
+    var tid = cardEl.getAttribute('data-task');
+    openPanel = 'cedit:' + (tid ? 't:' + tid : 'r:' + cardEl.getAttribute('data-id')) + ':' + ms;
+    render();
+    var f = $('ce-text'); if (f) { f.focus(); f.setSelectionRange(f.value.length, f.value.length); }
+  }
+  function saveCedit() {
+    var m = /^cedit:(\w):([^:]+):(\d+)$/.exec(openPanel || ''); if (!m) return;
+    var kind = m[1], id = m[2], ms = +m[3], text = $('ce-text').value.trim(), msg = $('ce-msg');
+    var item = (kind === 'r' ? all : tasks).filter(function(x) { return x.id === id; })[0], n = item && ceditItem(kind, item);
+    if (!text) { msg.textContent = 'Please write the ' + (kind === 'r' ? 'comment.' : 'reply.'); return; }
+    if (!n || text === n.text) { msg.textContent = 'Nothing was changed.'; return; }
+    saveInBackground({ kind: kind, id: id, panel: openPanel, field: 'ce-text', value: text, msgId: 'ce-msg',
+      apply: function (x) {
+        var c = ceditItem(kind, x), old = ' comment: ' + c.text + (c.edited ? ' (edited)' : '');
+        if (kind === 'r') {
+          var i = String(x.adminUpdate || '').lastIndexOf(old);
+          if (i >= 0) x.adminUpdate = x.adminUpdate.slice(0, i) + ' comment: ' + text + ' (edited)' + x.adminUpdate.slice(i + old.length);
+        }
+        c.text = text; c.edited = true;
+      },
+      call: function () { return swhApi('deskCommentEdit', { code: CODE, kind: kind, id: id, ms: ms, text: text }); } });
+  }
+  // Press and hold (half a second, without moving) on my own recent comment.
+  var holdTimer = null, holdAt = null;
+  function holdStop() { clearTimeout(holdTimer); holdTimer = null; }
+  $('list').addEventListener('pointerdown', function(e) {
+    holdStop();
+    var el = e.target.closest('[data-ed]');
+    if (!el || openPanel || e.button || e.target.closest('button')) return;
+    holdAt = [e.clientX, e.clientY];
+    holdTimer = setTimeout(function () { holdTimer = null; if (document.contains(el)) openCedit(el.closest('.card'), el.getAttribute('data-ed')); }, 550);
+  });
+  $('list').addEventListener('pointermove', function(e) { if (holdTimer && Math.abs(e.clientX - holdAt[0]) + Math.abs(e.clientY - holdAt[1]) > 12) holdStop(); });
+  ['pointerup', 'pointercancel'].forEach(function(n) { window.addEventListener(n, holdStop); });
+  window.addEventListener('scroll', holdStop, { passive: true });
+  $('list').addEventListener('contextmenu', function(e) { if (e.target.closest('[data-ed]')) e.preventDefault(); });
+  // Takes the Edit links away when the 5 minutes are over.
+  function editExpiry() {
+    clearTimeout(editTimer);
+    if (editEnds) editTimer = setTimeout(function () { if (!openPanel) renderIdle(); }, Math.max(500, editEnds - serverNow() + 200));
+  }
   function historyHtml(r) {
     var all = historyEntries(r.adminUpdate);
     if (!all.length) return '';
-    var isCmt = function(e) { return / (comment|query): /.test(e); };
+    var isCmt = function(e) { return / (comment|query|Student reply): /.test(e); };
     var open = !!openHist[r.id], shown = foldHistory(all, isCmt, isAssignEntry, open);
-    var line = function(e) { return '<div class="h' + (isCmt(e) ? ' hcmt' : '') + '">' + histText(e) + '</div>'; };
+    var talk = notices(r).filter(function(n) { return n.type === 'comment' || n.type === 'reply'; });
+    var mine = pending['r:' + r.id] ? [] : talk.filter(function(n) { return n.type === 'comment' && editable(talk, n, 'atMs', 'r'); });
+    var line = function(e) {
+      var f = flatText(e), n = mine.filter(function(x) { var end = ' comment: ' + flatText(x.text) + (x.edited ? ' (edited)' : ''); return f.slice(-end.length) === end; }).pop();
+      return '<div class="h' + (isCmt(e) ? ' hcmt' : '') + (n ? editAttrs(n.atMs) : '') + '">' + histText(e) + (n ? editBtn(n.atMs) : '') + '</div>';
+    };
     if (open) return '<div class="note"><button type="button" class="histbtn" data-act="hist">Hide history ▴</button>' + all.map(line).join('') + '</div>';
     var btn = all.length > shown.length ? '<button type="button" class="histbtn" data-act="hist">History (' + all.length + ') ▾</button>' : '';
     return '<div class="note">' + btn + shown.map(line).join('') + '</div>';   // History (n) at the top, like Hide history
@@ -932,7 +1011,7 @@
     var log = notices(r).filter(function(n) { return ME.role === 'provost' || n.by === ME.role; });
     if (log.length) {
       html += '<div class="log">' + log.map(function(n) {
-        return '<div>' + atText(n.at) + ' · ' + (n.type === 'query' ? 'Question from the student' + (n.byName ? ' (' + esc(n.byName) + ')' : '') :
+        return '<div>' + atText(n.at) + ' · ' + (n.type === 'query' || n.type === 'reply' ? (n.type === 'reply' ? 'Reply' : 'Question') + ' from the student' + (n.byName ? ' (' + esc(n.byName) + ')' : '') :
           (n.type === 'assign' ? 'Assigned' : n.type === 'forward' ? 'Forwarded' : 'Comment') + ' by ' + esc(shortLabel(n.by))) +
           ' → ' + seenLine(n) + '</div>';
       }).join('') + '</div>';
@@ -940,7 +1019,9 @@
     html += starsHtml('r', r);
     // Actions
     var id = r.id;
-    if (openPanel === 'status:' + id) {
+    if (ceditItem('r', r)) {
+      html += ceditPanel('r', r);
+    } else if (openPanel === 'status:' + id) {
       var chosen = picked[id] || r.status;
       html += '<div class="panel"><label>Status</label><div class="statuses">' +
         STATUSES.map(function(s) {
@@ -1043,8 +1124,9 @@
       var topen = !!openHist['t:' + t.id];
       var shownR = foldHistory(t.replies, isBoss, function(x) { return !!x.forward; }, topen);
       var rline = function(x) {
-        return '<div' + (isBoss(x) ? ' class="hcmt"' : '') + '><b>' + esc(shortLabel(x.by)) + '</b> · ' + atText(x.at) + ': ' +
-          (x.done ? '✅ ' : x.part ? '◐ ' : x.reopen ? '↩ ' : x.edit ? '✎ ' : x.forward ? '↪ ' : '') + (x.urgent ? '📍 ' : '') + esc(x.text) + '</div>';
+        var ed = !pending['t:' + t.id] && editable(t.replies, x, 'ms', 't');
+        return '<div class="' + (isBoss(x) ? 'hcmt' : '') + (ed ? editAttrs(x.ms) : '') + '"><b>' + esc(shortLabel(x.by)) + '</b> · ' + atText(x.at) + ': ' +
+          (x.done ? '✅ ' : x.part ? '◐ ' : x.reopen ? '↩ ' : x.edit ? '✎ ' : x.forward ? '↪ ' : '') + (x.urgent ? '📍 ' : '') + esc(x.text) + (x.edited ? ' (edited)' : '') + (ed ? editBtn(x.ms) : '') + '</div>';
       };
       var tbtn = topen ? '' : t.replies.length > shownR.length ? '<button type="button" class="histbtn" data-act="thist">History (' + t.replies.length + ') ▾</button>' : '';
       html += '<div class="replies">' + (topen ? '<button type="button" class="histbtn" data-act="thist">Hide history ▴</button>' + t.replies.map(rline).join('') :
@@ -1052,8 +1134,10 @@
     }
     html += starsHtml('t', t);
     // A small line of links under the main button: Edit (whoever gave it, or the Provost).
-    var editLink = canEditTask(t) ? '<div class="fwdlink"><button type="button" data-act="open-tedit">✎ Edit task</button></div>' : '';
-    if (openPanel === 'tedit:' + t.id && canEditTask(t)) {
+    var editLink = canEditTask(t) ? '<button type="button" data-act="open-tedit">✎ Edit task</button>' : '';
+    if (ceditItem('t', t)) {
+      html += ceditPanel('t', t);
+    } else if (openPanel === 'tedit:' + t.id && canEditTask(t)) {
       html += editPanel(t);
     } else if (openPanel === 'reply:' + t.id) {
       html += '<div class="panel"><label for="r-' + esc(t.id) + '">Reply</label>' +
@@ -1085,7 +1169,7 @@
         (t.status === 'Done' ? (giver ? 'Reply or reopen' : 'Reply') : myPartDone ? 'Reply' : 'Reply or mark done') + '</button></div>' +
         (canFwd ? '<div class="fwdlink">Needs the ' + esc(label(ME.forwardTo)) + '? <button type="button" data-act="open-fwd">↪ Forward to ' +
           esc(label(ME.forwardTo)) + '</button></div>' : '') +
-        (canAssignTask(t) ? '<div class="fwdlink">Needs more people? <button type="button" data-act="open-tassign">👥 Assign</button></div>' : '') + editLink;
+        (canAssignTask(t) || editLink ? '<div class="fwdlink linkrow">' + (canAssignTask(t) ? '<span>Needs more people? <button type="button" data-act="open-tassign">👥 Assign</button></span>' : '') + editLink + '</div>' : '');
     } else if (canAssignTask(t)) {
       html += '<div class="fwdlink">Needs more people? <button type="button" data-act="open-tassign">👥 Assign</button></div>';
     }
@@ -1463,7 +1547,7 @@
   function render() {
     clearTimeout(idleTimer);
     var a = screenAnchor();
-    drawList(); fillDrafts();
+    editEnds = 0; drawList(); fillDrafts(); editExpiry();
     if (a && a.f === filter) {
       var el = cardByKey(a.key), dy = el ? el.getBoundingClientRect().top - a.top : 0;
       if (Math.abs(dy) >= 1) window.scrollBy(0, dy);     // only when something really moved (a scroll call stops Safari's glide)
@@ -1608,7 +1692,7 @@
     var firstLoad = !ME;                 // right after signing in (not the reloads after a save)
     ME = data.me; LABELS = data.labels || {}; SUGGEST = data.emailSuggestions || SUGGEST;
     all = data.requests || []; tasks = data.tasks || [];
-    SRV2 = typeof data.loadedMs === 'number'; LOADED_MS = data.loadedMs || 0; LAST = data;
+    SRV2 = typeof data.loadedMs === 'number'; LOADED_MS = data.loadedMs || 0; if (LAST !== data) LOADED_AT = Date.now(); LAST = data;
     applyRead();
     NAME = ME.profile && ME.profile.name ? ME.profile.name : '';      // the name always comes from the profile
     ls('swhDeskName', NAME);
@@ -1856,6 +1940,8 @@
     if (act === 'bell-open') { openItem(b.getAttribute('data-k'), b.getAttribute('data-i')); return; }
     if (act === 'bell-all') { queueRead(unreadItems()); flushRead(); render(); toast('All marked as read.'); return; }
     if (act === 'star' || act === 'rate-save') { rateAction(act, b); return; }
+    if (act === 'open-cedit') { openCedit(b.closest('.card'), b.getAttribute('data-ms')); return; }
+    if (act === 'cedit-save') { saveCedit(); return; }
     if (act === 'close') { delete drafts[openPanel]; editDraft = {}; starPick = {}; openPanel = null; render(); return; }
     if (act === 'signin-own') { CODE = ''; ls('swhDeskLogin', ''); openPanel = null; filter = ''; signIn('Enter your own user name and 6-digit code to change a status.'); return; }
     if (act === 'open-newtask') { openPanel = 'newtask'; render(); return; }
@@ -2078,7 +2164,7 @@
   $('q').addEventListener('input', render);
   // Tap a history entry to show / hide its clock time (on the page only; no request to the server).
   $('list').addEventListener('click', function(e) {
-    if (e.target.closest('.dcount')) return;            // the day count, handled above
+    if (e.target.closest('.dcount, .cedit')) return;    // the day count and Edit, handled above
     var h = e.target.closest('.note .h, .log > div, .replies > div, .partbox, .card.task > .top');
     if (h && h.querySelector('.ht')) h.classList.toggle('showtime');
   });
