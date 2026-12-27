@@ -47,6 +47,16 @@
                                padding: 8px 12px; font-size: 14px; font-weight: 600; cursor: pointer; }
   .qbox textarea { margin-top: 8px; min-height: 70px; color: var(--text); }
   .qbox .qerr { margin-top: 6px; font-weight: 600; }
+  /* Resolved: the student gives the service 1 to 5 stars. */
+  .rbox { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--resolved-bg); color: var(--resolved-text); font-size: 14px; }
+  .rbox .starbtns { display: flex; margin: 4px 0 0 -6px; }
+  .rbox .starbtn { background: none; border: 0; padding: 2px 6px; font-size: 32px; line-height: 1; color: #d98e04; cursor: pointer; }
+  .rbox .st { color: #d98e04; font-size: 18px; letter-spacing: 1px; }
+  .rbox input { margin-top: 6px; }
+  .rbox .rsend { margin-top: 8px; border: 0; border-radius: 8px; background: var(--resolved-text); color: var(--card); padding: 9px 14px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .rbox .rchange { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+  .rbox .rerr { margin-top: 6px; font-weight: 600; color: var(--error); }
+  .rbox .rerr:empty { display: none; }
   .qbox.sent { background: var(--progress-bg); color: var(--progress-text); }
   header .org { font-size: 12px; opacity: .85; margin-top: 1px; }
   header p { margin: 4px 0 12px; font-size: 13px; opacity: .9; }
@@ -81,6 +91,10 @@
   .id { font-weight: 700; font-size: 17px; color: var(--brand); }
   .top .days { margin-left: auto; font-size: 13px; color: var(--muted); }
   .top .days.late { color: var(--urgent-text); font-weight: 700; }
+  /* "14 days": tap it to read "14 working days" (short, to save space). */
+  .dcount { white-space: nowrap; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .dcount .wd { display: none; }
+  .dcount.showwd .wd { display: inline; }
   .top .days.done { color: var(--resolved-text); font-weight: 600; }
   .pill { font-size: 12px; font-weight: 600; border-radius: 999px; padding: 2px 10px; }
   .pill.received { background: var(--received-bg); color: var(--received-text); }
@@ -219,7 +233,7 @@
     <div id="results"></div>
   </section>
 </main>
-<footer class="credit">Developed by Dr Nazrul Islam</footer>
+<footer class="credit">&copy; 2026 Developed by Dr Nazrul Islam</footer>
 
 <script src="config.js"></script>
 <script src="api.js"></script>
@@ -239,7 +253,8 @@
     swhSendVerificationCode: function (a) { return swhApi('sendCode', { email: a[0] }); },
     swhResidentSubmit: function (a) { return swhApi('submit', { request: a[0] }); },
     swhResidentLookup: function (a) { return swhApi('lookup', { email: a[0], studentId: a[1], verifyCode: a[2], verifyToken: a[3] }); },
-    swhResidentQuery: function (a) { return swhApi('query', { email: a[0], verifyCode: '', verifyToken: a[1], requestId: a[2], text: a[3] }); }
+    swhResidentQuery: function (a) { return swhApi('query', { email: a[0], verifyCode: '', verifyToken: a[1], requestId: a[2], text: a[3] }); },
+    swhResidentRate: function (a) { return swhApi('rate', { email: a[0], verifyCode: '', verifyToken: a[1], requestId: a[2], stars: a[3], text: a[4] }); }
   };
   function call(fn, args, ok, fail) {
     ACTIONS[fn](args).then(ok, fail);
@@ -505,7 +520,7 @@
               '<div class="meta">' + (r.location ? esc(r.location) + ' · ' : '') + 'Submitted ' + esc(r.submitted) + '</div>' +
               steps(r.status) +
               updatesHtml(r.updates) +
-              queryHtml(r, overdueDays) +
+              queryHtml(r, overdueDays) + rateHtml(r) +
               '</div>';
           }).join('') + archivedNote;
     }, function(err) {
@@ -555,6 +570,10 @@
       '<div class="hfull" hidden><button type="button" class="histbtn" data-h="close">Hide history ▴</button>' + all.map(line).join('') + '</div></div>';
   }
   // Days open, at the right of the card's top line ("Today", "1 day", "9 days"); red once overdue. Not for resolved ones.
+  // Short ("14 days"); tapping it shows "14 working days".
+  function dayCount(text) {
+    return text.replace(/(\d+) (days?)$/, '<span class="dcount" role="button" title="Working days">$1 <span class="wd">working </span>$2</span>');
+  }
   function daysHtml(r, overdueDays) {
     if (r.status === 'Resolved') {
       // How long it took: from the submission date to the date of the last "…: Resolved" line in the history.
@@ -568,11 +587,47 @@
       var cal = Math.max(0, Math.round((res - Date.UTC(s.getUTCFullYear(), s.getUTCMonth(), s.getUTCDate())) / 86400000));
       var took = typeof r.resolvedDays === 'number' ? r.resolvedDays : cal;   // working days (from the server)
       if (typeof r.resolvedCal === 'number') cal = r.resolvedCal;
-      return '<span class="days done">' + (cal === 0 ? 'Resolved the same day' : 'Resolved in ' + took + (took === 1 ? ' day' : ' days')) + '</span>';
+      return '<span class="days done">' + dayCount(cal === 0 ? 'Resolved the same day' : 'Resolved in ' + took + (took === 1 ? ' day' : ' days')) + '</span>';
     }
     if (typeof r.daysOpen !== 'number') return '';
     var d = r.daysOpen, txt = d === 0 ? (r.calDays > 0 ? '0 days' : 'Today') : d + (d === 1 ? ' day' : ' days');
-    return '<span class="days' + (d >= overdueDays ? ' late' : '') + '">' + txt + '</span>';
+    return '<span class="days' + (d >= overdueDays ? ' late' : '') + '">' + dayCount(txt) + '</span>';
+  }
+  // Resolved: stars for the service (r.canRate comes from the server; an older server does not send it).
+  function starText(n) { return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
+  function starButtons(n) {
+    var h = '';
+    for (var i = 1; i <= 5; i++) h += '<button type="button" class="starbtn" data-n="' + i + '" aria-label="' + i + (i === 1 ? ' star' : ' stars') + '">' + (i <= n ? '★' : '☆') + '</button>';
+    return h;
+  }
+  function rateBox(id, n, text, open) {
+    return '<div class="rbox" data-id="' + esc(id) + '" data-stars="' + n + '">' + (n && !open ?
+      'Your rating: <span class="st" role="img" aria-label="' + n + ' of 5 stars">' + starText(n) + '</span>' + (text ? ' ' + esc(text) : '') + ' <button type="button" class="rchange" data-text="' + esc(text) + '">Change</button>' :
+      '<b>How was the service?</b> Tap the stars.<div class="starbtns">' + starButtons(n) + '</div>' +
+      '<div class="rform"' + (open ? '' : ' hidden') + '><input maxlength="300" placeholder="Comment (optional)" aria-label="Comment (optional)" value="' + esc(text) + '">' +
+      '<button type="button" class="rsend">Send rating</button></div><div class="rerr"></div>') + '</div>';
+  }
+  function rateHtml(r) { return !r.canRate ? '' : rateBox(r.id, r.rating ? r.rating.stars : 0, r.rating ? r.rating.text || '' : '', false); }
+  function rateClick(e) {
+    var box = e.target.closest('.rbox'); if (!box) return false;
+    var id = box.getAttribute('data-id'), ch = e.target.closest('.rchange'), st = e.target.closest('.starbtn'), send = e.target.closest('.rsend');
+    if (ch) { box.outerHTML = rateBox(id, +box.getAttribute('data-stars'), ch.getAttribute('data-text'), true); return true; }
+    if (st) {
+      box.setAttribute('data-stars', st.getAttribute('data-n'));
+      box.querySelector('.starbtns').innerHTML = starButtons(+st.getAttribute('data-n'));
+      box.querySelector('.rform').hidden = false; return true;
+    }
+    if (!send || !tracking) return true;
+    var n = +box.getAttribute('data-stars'), text = box.querySelector('input').value.trim(), errEl = box.querySelector('.rerr');
+    errEl.textContent = ''; send.disabled = true; send.textContent = 'Sending…';
+    call('swhResidentRate', [tracking.email, tracking.verifyToken || getVerifyPass(tracking.email) || '', id, n, text], function() {
+      box.outerHTML = rateBox(id, n, text, false).replace('Your rating:', 'Thank you! Your rating:');
+    }, function(err) {
+      send.disabled = false; send.textContent = 'Send rating';
+      var msg = err && err.message || String(err);
+      errEl.textContent = /VERIFY_REQUIRED/.test(msg) ? 'Please look up your requisitions again (confirm your email), then rate.' : msg;
+    });
+    return true;
   }
   // Overdue (open overdueDays+ days, not resolved): ask the hall office about the delay, once a day.
   function queryHtml(r, overdueDays) {
@@ -584,6 +639,8 @@
       '<button type="button" class="qsend">Send question</button><div class="qerr"></div></div></div>';
   }
   $('results').addEventListener('click', function(e) {
+    if (rateClick(e)) return;
+    var dc = e.target.closest('.dcount'); if (dc) { dc.classList.toggle('showwd'); return; }
     var qo = e.target.closest('.qopen');
     if (qo) { qo.hidden = true; var f = qo.parentNode.querySelector('.qform'); f.hidden = false; f.querySelector('textarea').focus(); return; }
     var qs = e.target.closest('.qsend');

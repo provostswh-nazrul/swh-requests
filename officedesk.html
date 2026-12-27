@@ -29,6 +29,7 @@
     --pv: #5b3cc4; --pv-tint: #efeafd; --pv-text: #ffffff;
     --stale-text: #9a6700; --overdue-line: #c62828; --overdue-tint: #fdecea; --overdue-badge-text: #fff;
     --stale-line: #d29922; --stale-tint: #fff6dc; --stale-badge-text: #3d2c00;
+    --unread: #1a66d6; --unread-tint: #e6f0ff; --unread-text: #ffffff; --star: #d98e04;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -41,6 +42,7 @@
       --pv: #a48cf0; --pv-tint: #2a2340; --pv-text: #14101f;
       --stale-text: #e3b341; --overdue-line: #f85149; --overdue-tint: #3a1d1b;
       --stale-line: #e3b341; --stale-tint: #33290f; --stale-badge-text: #1c1500;
+      --unread: #6ea8fe; --unread-tint: #16294a; --unread-text: #0c1626; --star: #f2b632;
     }
   }
   * { box-sizing: border-box; }
@@ -153,8 +155,36 @@
                  background: #fff; color: #a3261c; font-size: 10px; font-weight: 700; line-height: 15px; text-align: center; }
   #btnMine .badge { color: #5b3cc4; }
   #btnUrgentTask .badge { color: #9a6700; }
+  /* Unread for me: blue left edge and tint (the Overdue / Not started / Urgent tags stay). Normal once seen. */
+  #list .card.unread { background: var(--unread-tint); border-left: 6px solid var(--unread); }
+  .pill.unreadpill { background: var(--unread); color: var(--unread-text); }
+  #btnBell .badge { background: var(--unread); color: #fff; }
+  @media (prefers-color-scheme: dark) { #btnBell .badge { color: #0c1626; } }
+  .qbtn .badge:empty { display: none; }
+  #chips .mainrow > .chip.unreadtab { flex: 0 0 auto; font-weight: 700; font-size: 13px; padding: 8px 10px; border-color: var(--unread); color: var(--unread); }
+  #chips .mainrow > .chip.unreadtab.on { background: var(--unread); color: var(--unread-text); }
+  @media (max-width: 480px) { #chips .mainrow.three > .chip.top { font-size: 13px; } }
+  /* 🔔 list: one line per new thing; tapping it opens that card. */
+  .news { display: block; width: 100%; text-align: left; background: var(--card); color: var(--text); border: 1px solid var(--line);
+          border-left: 5px solid var(--unread); border-radius: 10px; padding: 9px 12px; margin-bottom: 8px; font: inherit; font-size: 14px; cursor: pointer; }
+  .news .nh { display: flex; gap: 8px; font-size: 12.5px; color: var(--muted); }
+  .news .nh b { color: var(--brand); }
+  .news .nh .nt { margin-left: auto; white-space: nowrap; }
+  .news .nx { margin-top: 2px; word-break: break-word; }
+  .group .allread { margin-left: auto; border: 1px solid var(--unread); background: var(--card); color: var(--unread); border-radius: 999px;
+                    padding: 4px 12px; font-size: 13px; font-weight: 600; letter-spacing: 0; text-transform: none; cursor: pointer; }
+  @keyframes cardflash { from { box-shadow: 0 0 0 4px var(--unread); } to { box-shadow: 0 0 0 0 transparent; } }
+  .card.flash { animation: cardflash 1.6s ease-out; }
+  /* Stars */
+  .stars { margin-top: 10px; font-size: 14px; }
+  .stars .sline + .sline { margin-top: 2px; }
+  .stars .st { color: var(--star); letter-spacing: 1px; font-size: 16px; }
+  .rateline { margin-top: 10px; font-size: 14px; color: var(--muted); }
+  .starbtns { display: inline-flex; vertical-align: middle; }
+  .starbtn { background: none; border: 0; padding: 2px 5px; font-size: 28px; line-height: 1; color: var(--star); cursor: pointer; }
+  .panel .checks.opts { margin-top: 8px; }
   /* Narrow phones: Refresh becomes ↻ so the title stays on one line. */
-  @media (max-width: 400px) { .hdr-btns .hrow { gap: 8px; } .hdr-btns .refresh.iconbtn { min-width: 40px; } }
+  @media (max-width: 400px) { .hdr-btns .hrow { gap: 7px; } .hdr-btns .refresh.iconbtn { min-width: 34px; padding: 0 4px; } }
   .smallacts { margin-top: 8px; font-size: 13.5px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
   .smallacts button { background: none; border: 0; padding: 0; color: var(--brand); text-decoration: underline; font: inherit; cursor: pointer; }
   .smallacts button.pvl { color: var(--pv); }
@@ -172,6 +202,10 @@
   .pill.saving { background: var(--line); color: var(--muted); }
   .pill.tag { background: var(--pv-tint); color: var(--pv); border: 1px solid var(--pv); }
   .days { margin-left: auto; font-size: 13px; color: var(--muted); }
+  /* "14 days": tap it to read "14 working days" (short, to save space). */
+  .dcount { white-space: nowrap; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+  .dcount .wd { display: none; }
+  .dcount.showwd .wd { display: inline; }
   .days.done { color: var(--resolved-text); font-weight: 600; }
   .cat { font-weight: 600; margin-top: 8px; }
   .desc { margin-top: 4px; white-space: pre-wrap; word-break: break-word; }
@@ -334,6 +368,7 @@
       <button class="refresh iconbtn qbtn" id="btnUrgent" type="button" data-f="urgent" title="Urgent" aria-label="Urgent" hidden>🔴<span class="badge"></span></button>
       <button class="refresh iconbtn qbtn" id="btnUrgentTask" type="button" data-f="urgenttasks" title="Urgent tasks" aria-label="Urgent tasks" hidden>📍<span class="badge"></span></button>
       <button class="refresh iconbtn qbtn" id="btnMine" type="button" data-f="mine" title="Assigned" aria-label="Assigned" hidden>📌<span class="badge"></span></button>
+      <button class="refresh iconbtn qbtn" id="btnBell" type="button" data-f="bell" title="New for you" aria-label="New for you" hidden>🔔<span class="badge"></span></button>
       <button class="refresh iconbtn" id="btnMenu" type="button" title="Menu" aria-label="Menu" aria-haspopup="true" aria-expanded="false" hidden>☰</button>
     </div>
     <div class="menu" id="menu" role="menu" hidden>
@@ -358,7 +393,7 @@
   <button class="install-close" type="button" aria-label="Close">×</button>
 </div>
 <main id="list"><div class="empty">Loading…</div></main>
-<footer class="credit">Developed by Dr Nazrul Islam</footer>
+<footer class="credit">&copy; 2026 Developed by Dr Nazrul Islam</footer>
 <div class="toast" id="toast"></div>
 
 <script src="config.js"></script>
@@ -450,6 +485,146 @@
     return m ? 'AP-' + m[1].charAt(0).toUpperCase() + m[1].slice(1) : label(role);
   }
   function whoShort(role) { return role === ME.role ? 'You' : shortLabel(role); }
+  // ---- Unread, for each user separately (the server keeps what each user has seen) ----
+  // SRV2: the server knows unread items, task editing and stars. With an older server the page works as before.
+  var SRV2 = false, LOADED_MS = 0, LAST = null;
+  var localRead = {}, readQ = [], readTimer = null;      // seen on this phone, being sent to the server
+  function hasUnread() { return SRV2 && ME && !ME.viewOnly; }
+  function reqUnread(r) { return SRV2 ? !!r.unread : unseenForMe(r).length > 0; }
+  function taskUnread(t) { return SRV2 ? !!t.unread : taskUnseenForMe(t); }
+  function keyOf(kind, x) { return kind + ':' + x.id; }
+  function unreadItems() {
+    return !hasUnread() ? [] : all.filter(function(r) { return r.unread; }).map(function(r) { return { kind: 'r', x: r }; })
+      .concat(tasks.filter(function(t) { return t.unread; }).map(function(t) { return { kind: 't', x: t }; }));
+  }
+  function queueRead(items) {
+    items.forEach(function(i) {
+      var key = keyOf(i.kind, i.x);
+      seenSent[key] = true; localRead[key] = LOADED_MS;
+      i.x.unread = false; i.x.news = [];
+      readQ.push({ k: i.kind, id: i.x.id, ms: LOADED_MS });
+    });
+    clearTimeout(readTimer); readTimer = setTimeout(flushRead, 1500);      // several cards seen in a row = one request
+  }
+  function flushRead() {
+    clearTimeout(readTimer);
+    if (!readQ.length || !CODE) { readQ = []; return; }
+    var send = readQ.splice(0, 300);
+    swhApi('deskReadMany', { code: CODE, items: send, name: NAME }).then(function() {
+      if (LAST && !Object.keys(pending).length) saveSnap(LAST);
+    }, function() {                                                        // not saved: unread again at the next reload
+      send.forEach(function(s) { delete localRead[s.k + ':' + s.id]; delete seenSent[s.k + ':' + s.id]; });
+    });
+    if (readQ.length) flushRead();
+  }
+  // After a load: what I saw a moment ago stays read; what is newer is unread again.
+  function applyRead() {
+    [['r', all], ['t', tasks]].forEach(function(p) {
+      p[1].forEach(function(x) {
+        var key = keyOf(p[0], x), ms = (x.news || []).reduce(function(m, n) { return Math.max(m, n.ms); }, 0);
+        if (!x.unread) return;
+        if (localRead[key] && localRead[key] >= ms) { x.unread = false; x.news = []; }
+        else delete seenSent[key];
+      });
+    });
+  }
+  function whenText(ms) {
+    if (!ms) return '';
+    var d = new Date(ms + 6 * 3600000), h = d.getUTCHours();               // Dhaka time
+    return d.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getUTCMonth()] + ', ' +
+      (h % 12 || 12) + ':' + ('0' + d.getUTCMinutes()).slice(-2) + (h < 12 ? ' AM' : ' PM');
+  }
+  function newsText(kind, n) {
+    var who = n.by === 'student' ? 'Student' : shortLabel(n.by), x = n.x || '';
+    switch (n.k) {
+      case 'new': return kind === 'r' ? 'New requisition' + (x ? ': ' + x : '') : 'New task from ' + who + (x ? ': ' + x : '');
+      case 'comment': return who + ' commented: ' + x;
+      case 'assign': return who + ' assigned it to ' + x;
+      case 'forward': return who + ' forwarded it to ' + x;
+      case 'query': return 'Student asked: ' + x;
+      case 'reply': return who + ' replied: ' + x;
+      case 'done': return who + ' · done: ' + x;
+      case 'reopen': return who + ' · reopened: ' + x;
+      case 'rate': return who + ' gave stars: ' + x;
+      case 'urgent': return who + ' ' + x;
+      default: return who + ': ' + x;                                      // status, edit
+    }
+  }
+  function bellView() {
+    var items = unreadItems(), rows = [];
+    items.forEach(function(i) {
+      var list = (i.x.news || []).length ? i.x.news : [{ ms: 0, text: i.kind === 'r' ? 'New for you: ' + (i.x.category || '') : 'New for you: ' + i.x.title }];
+      list.forEach(function(n) { rows.push({ kind: i.kind, id: i.x.id, ms: n.ms, text: n.text || newsText(i.kind, n) }); });
+    });
+    rows.sort(function(a, b) { return b.ms - a.ms; });
+    return '<div class="group">🔔 New for you <span class="gn">' + rows.length + '</span>' +
+      (rows.length ? '<button type="button" class="allread" data-act="bell-all">Mark all as read</button>' : '') + '</div>' +
+      (rows.length ? rows.slice(0, 150).map(function(n) {
+        return '<button type="button" class="news" data-act="bell-open" data-k="' + n.kind + '" data-i="' + esc(n.id) + '"><span class="nh"><b>' + esc(n.id) + '</b>' +
+          (n.kind === 't' ? 'Office task' : 'Requisition') + '<span class="nt">' + esc(whenText(n.ms)) + '</span></span><span class="nx">' + esc(n.text) + '</span></button>';
+      }).join('') : '<div class="empty">Nothing new. You have seen everything.</div>');
+  }
+  // Opens the tab this card is in, brings it on screen and marks it seen.
+  function openItem(kind, id) {
+    var x = (kind === 'r' ? all : tasks).filter(function(y) { return y.id === id; })[0];
+    if (!x) return;
+    filter = kind === 't' ? taskSub(x) : x.status === 'Resolved' ? 'Resolved' : ageGroup(x) !== 'other' ? 'delayed' : x.status;
+    $('q').value = ''; openPanel = null; anchorKey = ''; render(); window.scrollTo(0, 0);
+    var el = cardByKey(kind + ':' + id);
+    if (!el) return;
+    var head = document.querySelector('header').getBoundingClientRect().height;
+    window.scrollTo(0, Math.max(0, el.getBoundingClientRect().top + window.pageYOffset - head - 12));
+    el.classList.add('flash'); markSeen(el);
+  }
+  // ---- Stars: a Resolved requisition (student, Provost); a Done task (its giver, the Provost) ----
+  var starPick = {};                                       // 'r:ID' / 't:ID' -> stars chosen, not saved yet
+  function ratingsOf(kind, x) { return (kind === 'r' ? x.desk && x.desk.ratings : x.ratings) || {}; }
+  function canRate(kind, x) {
+    if (!SRV2 || ME.viewOnly) return false;
+    if (kind === 'r') return x.status === 'Resolved' && ME.role === 'provost';
+    return x.status === 'Done' && x.to.indexOf(ME.role) < 0 && (ME.role === 'provost' || x.from === ME.role || x.orderedBy === ME.role);
+  }
+  function starText(n) { return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
+  function starsHtml(kind, x) {
+    if (x.status !== 'Resolved' && x.status !== 'Done') return '';
+    var rs = ratingsOf(kind, x), key = keyOf(kind, x), who = Object.keys(rs), mine = rs[ME.role], html = '';
+    var others = who.filter(function(w) { return w !== ME.role; });
+    if (others.length) html += '<div class="stars">' + others.map(function(w) {
+      return '<div class="sline"><span class="st" role="img" aria-label="' + rs[w].stars + ' of 5 stars">' + starText(rs[w].stars) + '</span> ' +
+        esc(w === 'student' ? 'Student' : shortLabel(w)) + (rs[w].text ? ': ' + esc(rs[w].text) : '') + '</div>';
+    }).join('') + '</div>';
+    if (!canRate(kind, x)) return html;
+    var open = openPanel === 'rate:' + key, n = open && starPick[key] || (mine ? mine.stars : 0), btns = '';
+    for (var i = 1; i <= 5; i++) btns += '<button type="button" class="starbtn" data-act="star" data-n="' + i + '" aria-label="' + i + (i === 1 ? ' star' : ' stars') + '">' + (i <= n ? '★' : '☆') + '</button>';
+    html += '<div class="rateline">' + (mine && !open ? 'Your rating' : 'Rate this work') + ' <span class="starbtns">' + btns + '</span>' +
+      (mine && !open && mine.text ? '<div>' + esc(mine.text) + '</div>' : '') + '</div>';
+    if (open) html += '<div class="panel"><label for="rt-' + esc(key) + '">Comment (optional' + (kind === 'r' ? '; seen by the office only' : '') + ')</label>' +
+      '<input class="who" id="rt-' + esc(key) + '" maxlength="300" value="' + esc(mine ? mine.text : '') + '">' +
+      '<button type="button" class="save pvs" data-act="rate-save">Save ' + n + (n === 1 ? ' star' : ' stars') + '</button>' +
+      '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="rmsg-' + esc(key) + '"></div></div>';
+    return html;
+  }
+  // Tick boxes under a comment / reply / assignment.
+  function optBoxes(list) {
+    list = list.filter(Boolean);
+    return !SRV2 || !list.length ? '' : '<div class="checks opts">' + list.map(function(o) {
+      return '<label><input type="checkbox" id="' + esc(o[0]) + '"' + (o[2] ? ' checked' : '') + '> ' + o[1] + '</label>';
+    }).join('') + '</div>';
+  }
+  function boxVal(id) { var b = $(id); return b ? b.checked : undefined; }
+  // ---- Editing an office task: whoever gave it, or the Provost ----
+  var editDraft = {};                                      // what was typed, kept if the save fails
+  function canEditTask(t) { return SRV2 && t.status !== 'Done' && !pending['t:' + t.id] && t.id !== 'New' && (t.from === ME.role || ME.role === 'provost'); }
+  function editPanel(t) {
+    var d = editDraft[t.id] || t, id = esc(t.id), opts = !t.verbal && ME.taskTargets || [];
+    return '<div class="panel"><b>Edit task</b>' +
+      '<label for="te-title-' + id + '">Title</label><input class="who" id="te-title-' + id + '" maxlength="150" value="' + esc(d.title) + '">' +
+      '<label for="te-det-' + id + '">Details</label><textarea id="te-det-' + id + '">' + esc(d.details) + '</textarea>' +
+      (opts.length ? '<label>For</label>' + checks('te-' + t.id, opts, d.to) : '') +
+      (leads() ? optBoxes([['te-urg-' + t.id, '<b>Urgent</b>&nbsp;📍', d.urgent]]) : '') +
+      '<button type="button" class="save pvs" data-act="task-edit-save">Save changes</button>' +
+      '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="tmsg-' + id + '"></div></div>';
+  }
   // Tasks
   function taskUnseenForMe(t) { return t.to.indexOf(ME.role) >= 0 && !t.seen[ME.role]; }
   // Banners only for what the Provost or an AP tagged for you (not comments, not Supervisor <-> UDA forwards).
@@ -475,7 +650,7 @@
     var names = u.map(function(r) { return r === 'provost' ? 'the Provost' : shortLabel(r); });
     return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : (names[0] || 'the Provost');
   }
-  function taskForMe(t) { return t.to.indexOf(ME.role) >= 0 || t.from === ME.role || ME.role === 'provost'; }
+  function taskForMe(t) { return t.to.indexOf(ME.role) >= 0 || t.from === ME.role || t.orderedBy === ME.role || ME.role === 'provost'; }
   function taskOpenForMe(t) { return t.status !== 'Done' && taskForMe(t); }
   function taskDoneForMe(t) { return t.status === 'Done' && taskForMe(t); }
   // Delay rules for tasks (their own days, set by the Provost): red = not Done after TASK_OVERDUE_DAYS;
@@ -530,10 +705,11 @@
     var v = [];
     if (ME && ME.seesRequisitions) v = v.concat(REQ_SUBS.map(function(s) { return s[0]; }), [REQ_END[0], 'open', 'mine', 'urgent', 'new']);
     if (ME && ME.canTasks) v = v.concat(TASK_FILTERS);
+    if (hasUnread()) v = v.concat(['unread', 'bell']);
     return v;
   }
   // Cards listed under "New for you" stay in that list after they are marked seen (until you leave it).
-  var newShown = {};
+  var newShown = {}, unreadShown = {};
   function leads() { return ME && (ME.role === 'provost' || isAp(ME.role)); }
   function defaultReqFilter() { return leads() ? 'delayed' : 'Received'; }
   function defaultTaskFilter() { return leads() ? 'tasksdelayed' : 'tasksnew'; }
@@ -547,6 +723,7 @@
   function isUrgent(r) { return r.urgency === 'Urgent' || !!(r.desk && r.desk.urgent); }
   function isUrgentOpen(r) { return r.status !== 'Resolved' && isUrgent(r); }
   function countFor(f) {
+    if (f === 'unread') return unreadItems().length;
     if (f === 'sec-req') return all.filter(function(r) { return r.status !== 'Resolved'; }).length;
     if (f === 'sec-task') return tasks.filter(function(t) { return t.status !== 'Done'; }).length;
     if (f === 'tasksdelayed' || f === 'tasksnew' || f === 'tasksprog') return tasks.filter(function(t) { return taskSub(t) === f; }).length;
@@ -566,11 +743,13 @@
   }
   function drawChips() {
     var sec = section();
-    var html = '<div class="mainrow">' + topTabs().map(function(c) {
-      return chipHtml(c, (c[0] === 'sec-task') === (sec === 'task'), ' top' + (c[0] === 'sec-task' ? ' tasktab' : ''));
-    }).join('') + '</div>';
+    // "Unread (n)": a small tab at the right, only while something is unread (or while it is open).
+    var inUnread = filter === 'unread' || filter === 'bell', un = countFor('unread');
+    var html = '<div class="mainrow' + (un || filter === 'unread' ? ' three' : '') + '">' + topTabs().map(function(c) {
+      return chipHtml(c, !inUnread && (c[0] === 'sec-task') === (sec === 'task'), ' top' + (c[0] === 'sec-task' ? ' tasktab' : ''));
+    }).join('') + (un || filter === 'unread' ? chipHtml(['unread', 'Unread'], filter === 'unread', ' unreadtab') : '') + '</div>';
     var subs = sec === 'task' ? TASK_SUBS : REQ_SUBS, end = sec === 'task' ? TASK_END : REQ_END;
-    html += '<div class="subrow">' + subs.map(function(s) {
+    if (!inUnread) html += '<div class="subrow">' + subs.map(function(s) {
       return chipHtml(s, s[0] === filter, ' sub2' + (s[0] === 'delayed' || s[0] === 'tasksdelayed' ? ' late' : ''));
     }).join('') + '<span class="subend">' + chipHtml(end, end[0] === filter, ' sub2 end') + '</span></div>';
     $('chips').innerHTML = html;
@@ -583,6 +762,10 @@
       b.title = x[2]; b.setAttribute('aria-label', x[2] + ' (' + countFor(x[0]) + ')');
       b.querySelector('.badge').textContent = show ? countFor(x[0]) : '';
     });
+    var bell = $('btnBell');
+    bell.hidden = !hasUnread(); bell.classList.toggle('on', filter === 'bell');
+    bell.querySelector('.badge').textContent = un > 99 ? '99+' : un || '';
+    bell.setAttribute('aria-label', 'New for you (' + un + ')');
   }
   function matches(r) {
     if (filter === 'open') return onTrack(r);
@@ -595,13 +778,13 @@
   }
 
   // ---- Requisition card ----
-  function checks(name, targets) {
+  function checks(name, targets, on) {
     return '<div class="checks">' + targets.map(function(t) {
       // Assign panel and new office task: short name (AP-Maintenance …) and a small 📞 that calls at once.
       var tel = t.phone ? String(t.phone).replace(/[^\d+]/g, '') : '';
       var call = tel ? '<a class="callbtn" href="tel:' + esc(tel) + '" title="Call ' + esc(t.short || t.label) + '" aria-label="Call ' +
         esc(t.short || t.label) + '">📞</a>' : '';
-      return '<span class="chk"><label title="' + esc(t.label) + '"><input type="checkbox" name="' + esc(name) + '" value="' + esc(t.role) + '"> ' +
+      return '<span class="chk"><label title="' + esc(t.label) + '"><input type="checkbox" name="' + esc(name) + '" value="' + esc(t.role) + '"' + (on && on.indexOf(t.role) >= 0 ? ' checked' : '') + '> ' +
         esc(t.short || t.label) + '</label>' + call + '</span>';
     }).join('') + '</div>';
   }
@@ -699,6 +882,11 @@
     if (typeof r.resolvedCal === 'number') cal = r.resolvedCal;
     return cal === 0 ? 'Resolved the same day' : 'Resolved in ' + took + (took === 1 ? ' day' : ' days');
   }
+  // The day count on a card: short ("14 days"); tapping it shows "14 working days" (kept while the page is open).
+  var showWd = {};
+  function dayCount(text, key) {
+    return esc(text).replace(/(\d+) (days?)$/, '<span class="dcount' + (showWd[key] ? ' showwd' : '') + '" role="button" title="Working days" data-wd="' + esc(key) + '">$1 <span class="wd">working </span>$2</span>');
+  }
   function card(r) {
     var days = r.status === 'Resolved' ? resolvedTook(r) : r.daysOpen === '' ? '' :
       (r.daysOpen === 0 ? (r.calDays > 0 ? '0 days' : 'Today') : r.daysOpen + (r.daysOpen === 1 ? ' day' : ' days'));
@@ -714,23 +902,23 @@
       r.room ? 'Room ' + esc(r.room) : '',
       phoneMail ? '<span class="nowrap">' + phoneMail + '</span>' : ''
     ].filter(Boolean).join(' · ');
-    var mine = unseenForMe(r);
+    var unread = reqUnread(r);
     var pvUrgent = !!(r.desk && r.desk.urgent) && r.status !== 'Resolved';
     var asg = r.status !== 'Resolved' && (assigned(r).length || forwardedTo(r).length);
-    var html = '<div class="card ' + ageGroup(r) + (pvUrgent ? ' pvurgent' : '') + (asg ? ' asg' : '') + '" data-id="' + esc(r.id) + '"' + (mine.length ? ' data-unseen="1"' : '') + '>' +
+    var html = '<div class="card ' + ageGroup(r) + (pvUrgent ? ' pvurgent' : '') + (asg ? ' asg' : '') + (unread ? ' unread' : '') + '" data-id="' + esc(r.id) + '"' + (unread ? ' data-unseen="1"' : '') + '>' +
       '<div class="top"><span class="id">' + esc(r.id) + '</span>' +
       '<span class="pill ' + statusClass(r.status) + '">' + esc(r.status) + '</span>' +
       (pvUrgent ? '<span class="pill pvurgent">Urgent · Provost</span>' : r.urgency === 'Urgent' ? '<span class="pill urgent">Urgent</span>' : '') +
       (ageGroup(r) === 'overdue' ? '<span class="pill flag-overdue">Overdue</span>' :
        ageGroup(r) === 'stale' ? '<span class="pill flag-stale">Not started</span>' : '') +
-      (mine.length ? '<span class="pill pv">New for you</span>' : '') +
+      (unread ? '<span class="pill unreadpill">Unread</span>' : '') +
       (pending['r:' + r.id] ? '<span class="pill saving">Saving…</span>' : '') +
       // Assigned / forwarded tags on the same row (they wrap on a narrow phone). "You" in a stronger tag.
       (assigned(r).length ? '<span class="pill tag' + (assigned(r).indexOf(ME.role) >= 0 ? ' mine' : '') + '">📌 ' +
         esc(assigned(r).map(whoShort).join(', ')) + '</span>' : '') +
       (forwardedTo(r).length ? '<span class="pill tag' + (forwardedTo(r).indexOf(ME.role) >= 0 ? ' mine' : '') + '">↪ ' +
         esc(forwardedTo(r).map(whoShort).join(', ')) + '</span>' : '') +
-      '<span class="days' + (r.status === 'Resolved' && days ? ' done' : '') + '">' + esc(days) + '</span></div>' +
+      '<span class="days' + (r.status === 'Resolved' && days ? ' done' : '') + '">' + dayCount(days, 'r:' + r.id) + '</span></div>' +
       // The problem: category · location, then the description.
       '<div class="cat">' + esc(r.category || 'No category') + (r.location ? ' <span class="loc">· ' + esc(r.location) + '</span>' : '') + '</div>' +
       '<div class="desc">' + esc(r.description) + '</div>' +
@@ -749,6 +937,7 @@
           ' → ' + seenLine(n) + '</div>';
       }).join('') + '</div>';
     }
+    html += starsHtml('r', r);
     // Actions
     var id = r.id;
     if (openPanel === 'status:' + id) {
@@ -765,9 +954,11 @@
         '<button type="button" class="save" data-act="save">Save</button>' +
         '<button type="button" class="save alt" data-act="cancel-status">Cancel</button><div class="msg" id="msg-' + esc(id) + '"></div></div>';
     } else if (openPanel === 'comment:' + id) {
-      html += '<div class="panel"><label for="c-' + esc(id) + '">Comment (emailed to the student and the Supervisor)</label>' +
+      html += '<div class="panel"><label for="c-' + esc(id) + '">' + (SRV2 ? 'Reply / comment (the student also sees it in My requisitions)' : 'Comment (emailed to the student and the Supervisor)') + '</label>' +
         '<textarea id="c-' + esc(id) + '" placeholder="e.g. Please complete this by tomorrow."></textarea>' +
-        '<button type="button" class="save pvs" data-act="comment">Send comment</button>' +
+        optBoxes([['ce-stu-' + id, '✉ Email the student', true], ['ce-staff-' + id, '✉ Email the staff', true],
+          ME.role === 'provost' && r.status !== 'Resolved' ? ['ce-urg-' + id, '<b>Urgent</b>', !!(r.desk && r.desk.urgent)] : null]) +
+        '<button type="button" class="save pvs" data-act="comment">' + (SRV2 ? 'Send' : 'Send comment') + '</button>' +
         '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="msg-' + esc(id) + '"></div></div>';
     } else if (openPanel === 'assign:' + id) {
       var share = ME.role === 'supervisor' || ME.role === 'uda';
@@ -785,7 +976,7 @@
         '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="msg-' + esc(id) + '"></div></div>';
     } else if (ME.role === 'provost') {
       // The Provost mostly comments: Comment is the button; Update status and Assign are small links.
-      if (r.status !== 'Resolved') html += '<div class="btnrow"><button type="button" class="toggle pvt" data-act="open-comment">Comment</button></div>';
+      if (r.status !== 'Resolved' || SRV2) html += '<div class="btnrow"><button type="button" class="toggle pvt" data-act="open-comment">Reply / comment</button></div>';
       html += '<div class="smallacts">' +
         '<button type="button" data-act="open-status">' + (r.status === 'Resolved' ? 'Reopen or add note' : 'Update status') + '</button>' +
         (r.status !== 'Resolved' && ME.assignTargets.length ? '<button type="button" class="pvl" data-act="open-assign">' + esc(ME.assignLabel) + '</button>' : '') +
@@ -794,7 +985,7 @@
       var btns = [];
       if (ME.canStatus) btns.push('<button type="button" class="toggle" data-act="open-status">' +
         (r.status === 'Resolved' ? 'Reopen or add note' : 'Update status') + '</button>');
-      if (ME.canComment && r.status !== 'Resolved') btns.push('<button type="button" class="toggle pvt" data-act="open-comment">Comment</button>');
+      if (ME.canComment && (r.status !== 'Resolved' || SRV2)) btns.push('<button type="button" class="toggle pvt" data-act="open-comment">Reply / comment</button>');
       var fwd = ME.role === 'supervisor' || ME.role === 'uda';
       if (ME.assignTargets.length && !fwd && r.status !== 'Resolved')
         btns.push('<button type="button" class="toggle pvt" data-act="open-assign">' + esc(ME.assignLabel) + '</button>');
@@ -815,19 +1006,19 @@
     var age = taskAge(t);
     var tdays = t.status === 'Done' || t.daysOpen === '' || t.daysOpen == null ? '' :
       ' · ' + (t.daysOpen === 0 ? (t.calDays > 0 ? '0 days' : 'today') : t.daysOpen + (t.daysOpen === 1 ? ' day' : ' days'));
-    var urgentT = !!t.urgent && t.status !== 'Done';
+    var urgentT = !!t.urgent && t.status !== 'Done', unread = taskUnread(t);
     // Created "2026-12-03 14:05": the date only; tap the top line to see the time.
     var cm = /^(\d{4}-\d{2}-\d{2}) (\d{1,2}:\d{2})$/.exec(t.created || '');
     var createdHtml = cm ? '<span class="hd">' + cm[1] + '</span><span class="ht"> ' + cm[2] + '</span>' : esc(t.created);
-    var html = '<div class="card task ' + age + (urgentT ? ' turgent' : '') + '" data-task="' + esc(t.id) + '"' + (toMe && !t.seen[ME.role] ? ' data-unseen="1"' : '') + '>' +
+    var html = '<div class="card task ' + age + (urgentT ? ' turgent' : '') + (unread ? ' unread' : '') + '" data-task="' + esc(t.id) + '"' + (unread ? ' data-unseen="1"' : '') + '>' +
       '<div class="top"><span class="id">' + esc(t.id) + '</span>' +
       '<span class="pill ' + (t.status === 'Done' ? 'done' : 'open') + '">' + esc(t.status) + '</span>' +
       // Urgent office task: 📍 and amber, unlike an urgent requisition (red frame, "Urgent · Provost").
       (urgentT ? '<span class="pill turgent">📍 Urgent task</span>' : '') +
       (age === 'overdue' ? '<span class="pill flag-overdue">Overdue</span>' : age === 'stale' ? '<span class="pill flag-stale">Not started</span>' : '') +
-      (toMe && !t.seen[ME.role] ? '<span class="pill pv">New for you</span>' : '') +
+      (unread ? '<span class="pill unreadpill">Unread</span>' : '') +
       (pending['t:' + t.id] ? '<span class="pill saving">Saving…</span>' : '') +
-      '<span class="days">' + createdHtml + esc(tdays) + '</span></div>' +
+      '<span class="days">' + createdHtml + dayCount(tdays, 't:' + t.id) + '</span></div>' +
       '<div class="title">' + esc(t.title) + '</div>' +
       (t.verbal ? '<div class="fromto"><span class="pill tag">Verbal order</span> from the ' + esc(t.orderedByLabel || label(t.orderedBy)) +
           ' · added by ' + esc(t.fromLabel) + (t.fromName ? ' (' + esc(t.fromName) + ')' : '') + '</div>' :
@@ -853,15 +1044,22 @@
       var shownR = foldHistory(t.replies, isBoss, function(x) { return !!x.forward; }, topen);
       var rline = function(x) {
         return '<div' + (isBoss(x) ? ' class="hcmt"' : '') + '><b>' + esc(shortLabel(x.by)) + '</b> · ' + atText(x.at) + ': ' +
-          (x.done ? '✅ ' : x.part ? '◐ ' : x.reopen ? '↩ ' : x.forward ? '↪ ' : '') + esc(x.text) + '</div>';
+          (x.done ? '✅ ' : x.part ? '◐ ' : x.reopen ? '↩ ' : x.edit ? '✎ ' : x.forward ? '↪ ' : '') + (x.urgent ? '📍 ' : '') + esc(x.text) + '</div>';
       };
       var tbtn = topen ? '' : t.replies.length > shownR.length ? '<button type="button" class="histbtn" data-act="thist">History (' + t.replies.length + ') ▾</button>' : '';
       html += '<div class="replies">' + (topen ? '<button type="button" class="histbtn" data-act="thist">Hide history ▴</button>' + t.replies.map(rline).join('') :
         tbtn + shownR.map(rline).join('')) + '</div>';
     }
-    if (openPanel === 'reply:' + t.id) {
+    html += starsHtml('t', t);
+    // A small line of links under the main button: Edit (whoever gave it, or the Provost).
+    var editLink = canEditTask(t) ? '<div class="fwdlink"><button type="button" data-act="open-tedit">✎ Edit task</button></div>' : '';
+    if (openPanel === 'tedit:' + t.id && canEditTask(t)) {
+      html += editPanel(t);
+    } else if (openPanel === 'reply:' + t.id) {
       html += '<div class="panel"><label for="r-' + esc(t.id) + '">Reply</label>' +
         '<textarea id="r-' + esc(t.id) + '" placeholder="Your reply (optional when marking done)"></textarea>' +
+        optBoxes([leads() && t.status !== 'Done' ? ['ru-' + t.id, '<b>Urgent</b>&nbsp;📍', t.urgent] : null,
+          ME.canEmail ? ['re-' + t.id, '✉ Email everyone on this task', t.emailed] : null]) +
         '<button type="button" class="save pvs" data-act="task-reply">Send reply</button>' +
         (t.status !== 'Done' ? (myPartDone ? '' : '<button type="button" class="save" data-act="task-done">' +
           (isTaskPart(t) ? 'Reply and mark my part done' : 'Reply and mark done') + '</button>') :
@@ -874,10 +1072,11 @@
         '<button type="button" class="save pvs" data-act="task-forward">Forward</button>' +
         '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="tmsg-' + esc(t.id) + '"></div></div>';
     } else if (openPanel === 'tassign:' + t.id) {
-      html += '<div class="panel"><label>Assign this task also to (shown in their desk; no email)</label>' +
+      html += '<div class="panel"><label>Assign this task also to' + (SRV2 && ME.canEmail ? '' : ' (shown in their desk)') + '</label>' +
         checks('ta-' + t.id, taskAssignOptions(t)) +
         '<label for="ta-note-' + esc(t.id) + '">Note (optional)</label>' +
         '<textarea id="ta-note-' + esc(t.id) + '" placeholder="e.g. Please help the UDA with the purchase."></textarea>' +
+        optBoxes([['au-' + t.id, '<b>Urgent</b>&nbsp;📍', t.urgent], ME.canEmail ? ['ae-' + t.id, '✉ Email them', true] : null]) +
         '<button type="button" class="save pvs" data-act="task-assign">Assign</button>' +
         '<button type="button" class="save alt" data-act="close">Cancel</button><div class="msg" id="tmsg-' + esc(t.id) + '"></div></div>';
     } else if (toMe || giver) {
@@ -886,7 +1085,7 @@
         (t.status === 'Done' ? (giver ? 'Reply or reopen' : 'Reply') : myPartDone ? 'Reply' : 'Reply or mark done') + '</button></div>' +
         (canFwd ? '<div class="fwdlink">Needs the ' + esc(label(ME.forwardTo)) + '? <button type="button" data-act="open-fwd">↪ Forward to ' +
           esc(label(ME.forwardTo)) + '</button></div>' : '') +
-        (canAssignTask(t) ? '<div class="fwdlink">Needs more people? <button type="button" data-act="open-tassign">👥 Assign</button></div>' : '');
+        (canAssignTask(t) ? '<div class="fwdlink">Needs more people? <button type="button" data-act="open-tassign">👥 Assign</button></div>' : '') + editLink;
     } else if (canAssignTask(t)) {
       html += '<div class="fwdlink">Needs more people? <button type="button" data-act="open-tassign">👥 Assign</button></div>';
     }
@@ -1188,6 +1387,15 @@
   function markSeen(el) {
     var tid = el.getAttribute('data-task'), id = el.getAttribute('data-id'), key = (tid ? 't:' + tid : 'r:' + id);
     if (seenSent[key] || !CODE || !ME || FROM_SNAP) return;
+    if (SRV2) {
+      var item = (tid ? tasks : all).filter(function(x) { return x.id === (tid || id); })[0];
+      if (!item) return;
+      queueRead([{ kind: tid ? 't' : 'r', x: item }]);
+      el.removeAttribute('data-unseen'); el.classList.remove('unread');
+      Array.prototype.forEach.call(el.querySelectorAll('.unreadpill'), function(p) { p.remove(); });
+      if (!openPanel) renderIdle();                   // never redraw while someone is typing
+      return;
+    }
     seenSent[key] = true;
     var stamp = { at: 'just now', name: NAME };
     (tid ? swhApi('deskTaskSeen', { code: CODE, taskId: tid, name: NAME }) : swhApi('deskSeen', { code: CODE, requestId: id, name: NAME }))
@@ -1196,7 +1404,8 @@
         else all.forEach(function(r) { if (r.id === id) unseenForMe(r).forEach(function(n) { n.seen[ME.role] = stamp; }); });
         // Update just this card at once (no full redraw while scrolling); the banners and counts follow when idle.
         el.removeAttribute('data-unseen');
-        Array.prototype.forEach.call(el.querySelectorAll('.pill.pv'), function(p) { if (/New for you/.test(p.textContent)) p.remove(); });
+        Array.prototype.forEach.call(el.querySelectorAll('.unreadpill'), function(p) { p.remove(); });
+        el.classList.remove('unread');
         if (!openPanel) renderIdle();                 // never redraw while someone is typing
       }, function () { seenSent[key] = false; });   // try again next time
   }
@@ -1284,7 +1493,19 @@
     var p = ME.profile || {};
     if (filter === 'me') { openPanel = 'me'; list.innerHTML = (p.name && p.phone ? back : '') + profileView(); return; }
     if (filter === 'settings') { openPanel = 'settings'; list.innerHTML = back + settingsView(); return; }
+    if (filter === 'bell') { list.innerHTML = back + bellView(); return; }
     var taskHit = function(t) { return !q || [t.id, t.title, t.details, t.fromLabel].join(' ').toLowerCase().indexOf(q) >= 0; };
+    // Unread: everything new for me. A card stays in this list after it is seen, until I leave the list.
+    if (filter === 'unread') {
+      unreadItems().forEach(function(i) { unreadShown[keyOf(i.kind, i.x)] = true; });
+      var uR = all.filter(function(r) { return unreadShown['r:' + r.id] && (!q || [r.id, r.name, r.email, r.category, r.room, r.location, r.description].join(' ').toLowerCase().indexOf(q) >= 0); });
+      var uT = tasks.filter(function(t) { return unreadShown['t:' + t.id] && taskHit(t); });
+      list.innerHTML = back + (uR.length ? '<div class="group">Requisitions <span class="gn">' + uR.length + '</span></div>' + uR.map(card).join('') : '') +
+        (uT.length ? '<div class="group">Office tasks <span class="gn">' + uT.length + '</span></div>' + uT.map(taskCard).join('') : '') +
+        (uR.length || uT.length ? '' : '<div class="empty">' + (q ? 'Nothing matches.' : 'Nothing unread.') + '</div>');
+      return;
+    }
+    unreadShown = {};
     // Done tasks have their own small tab (Tasks Done); Office Tasks shows only open ones.
     if (filter === 'tasksdone') {
       var doneT = tasks.filter(function(t) { return taskDoneForMe(t) && taskHit(t); })
@@ -1387,6 +1608,8 @@
     var firstLoad = !ME;                 // right after signing in (not the reloads after a save)
     ME = data.me; LABELS = data.labels || {}; SUGGEST = data.emailSuggestions || SUGGEST;
     all = data.requests || []; tasks = data.tasks || [];
+    SRV2 = typeof data.loadedMs === 'number'; LOADED_MS = data.loadedMs || 0; LAST = data;
+    applyRead();
     NAME = ME.profile && ME.profile.name ? ME.profile.name : '';      // the name always comes from the profile
     ls('swhDeskName', NAME);
     var valid = validFilters();
@@ -1406,7 +1629,7 @@
       var ns = open.filter(function(r) { return ageGroup(r) === 'stale'; }).length;
       if (od) bits.push(od + ' overdue'); if (ns) bits.push(ns + ' not started');
     }
-    var nt = tasks.filter(taskUnseenForMe).length;
+    var nt = SRV2 ? 0 : tasks.filter(taskUnseenForMe).length;
     if (nt) bits.push(nt + ' new task' + (nt === 1 ? '' : 's'));
     $('sub').textContent = bits.concat(['updated ' + data.updatedAt]).join(' · ');
     if (firstLoad) render(); else renderIdle();       // a background reload waits until scrolling has stopped
@@ -1415,6 +1638,7 @@
   // error: shown in red under the button (e.g. a wrong code), with the user name kept and the code box ready.
   function signIn(message, error) {
     ME = null; all = []; tasks = []; $('bar').hidden = true;
+    localRead = {}; seenSent = {}; readQ = []; LAST = null; SRV2 = false; $('btnBell').hidden = true;
     $('btnProfile').hidden = true; $('btnSettings').hidden = true; $('btnUrgent').hidden = true; $('btnUrgentTask').hidden = true; $('btnMine').hidden = true; $('btnMenu').hidden = true; showMenu(false);
     $('sub').textContent = 'Sign in';
     $('list').innerHTML =
@@ -1588,11 +1812,35 @@
       after: function () { delete picked[id]; } });
   }
 
+  // Stars: tapping a star opens the small panel; Save sends it.
+  function rateAction(act, b) {
+    var el = b.closest('.card'), kind = el.getAttribute('data-task') ? 't' : 'r', id = el.getAttribute('data-task') || el.getAttribute('data-id');
+    var key = kind + ':' + id, box = $('rt-' + key), typed = box ? box.value : null;
+    if (act === 'star') {
+      starPick[key] = +b.getAttribute('data-n'); openPanel = 'rate:' + key; render();
+      if (typed !== null && $('rt-' + key)) $('rt-' + key).value = typed;
+      return;
+    }
+    var n = starPick[key], text = (typed || '').trim();
+    if (!n) { $('rmsg-' + key).textContent = 'Please choose the stars.'; return; }
+    saveInBackground({ kind: kind, id: id, panel: 'rate:' + key, field: 'rt-' + key, value: text, msgId: 'rmsg-' + key,
+      apply: function (x) {
+        var holder = kind === 'r' ? (x.desk = x.desk || {}) : x;
+        holder.ratings = holder.ratings || {};
+        holder.ratings[ME.role] = { stars: n, text: text, at: 'just now' };
+      },
+      call: function () { return swhApi('deskRate', { code: CODE, kind: kind, id: id, stars: n, text: text, name: NAME }); },
+      after: function () { delete starPick[key]; } });
+  }
+
   $('list').addEventListener('change', function(e) {
     var t = e.target;
     if (t.classList && t.classList.contains('emailpick')) { if (t.value) addEmail(t); return; }
   });
   $('list').addEventListener('click', function(e) {
+    // Day count: before anything else, because marking an unread card as seen redraws it.
+    var dc = e.target.closest('.dcount');
+    if (dc) { var dk = dc.getAttribute('data-wd'); showWd[dk] = !showWd[dk]; dc.classList.toggle('showwd', showWd[dk]); }
     var newCard = e.target.closest('.card[data-unseen="1"]');
     if (newCard) markSeen(newCard);                    // tapping a new card counts as seeing it
     var b = e.target.closest('[data-act]');
@@ -1605,7 +1853,10 @@
       if (nu && (filter === 'tasks' || filter === 'new')) nu.scrollIntoView({ block: 'center' });
       return;
     }
-    if (act === 'close') { delete drafts[openPanel]; openPanel = null; render(); return; }
+    if (act === 'bell-open') { openItem(b.getAttribute('data-k'), b.getAttribute('data-i')); return; }
+    if (act === 'bell-all') { queueRead(unreadItems()); flushRead(); render(); toast('All marked as read.'); return; }
+    if (act === 'star' || act === 'rate-save') { rateAction(act, b); return; }
+    if (act === 'close') { delete drafts[openPanel]; editDraft = {}; starPick = {}; openPanel = null; render(); return; }
     if (act === 'signin-own') { CODE = ''; ls('swhDeskLogin', ''); openPanel = null; filter = ''; signIn('Enter your own user name and 6-digit code to change a status.'); return; }
     if (act === 'open-newtask') { openPanel = 'newtask'; render(); return; }
     if (act === 'me-save') { saveProfile(b); return; }
@@ -1682,17 +1933,44 @@
       if (act === 'open-reply') { openPanel = 'reply:' + tid; render(); return; }
       if (act === 'open-fwd') { openPanel = 'fwd:' + tid; render(); return; }
       if (act === 'open-tassign') { openPanel = 'tassign:' + tid; render(); return; }
+      if (act === 'open-tedit') { delete editDraft[tid]; openPanel = 'tedit:' + tid; render(); return; }
+      if (act === 'task-edit-save') {
+        var et = tasks.filter(function(t) { return t.id === tid; })[0], em = $('tmsg-' + tid);
+        var ef = { title: $('te-title-' + tid).value.trim(), details: $('te-det-' + tid).value.trim() };
+        var hasTo = !!document.querySelector('input[name="te-' + tid + '"]'), eto = checked('te-' + tid), eu = boxVal('te-urg-' + tid);
+        if (!ef.title) { em.textContent = 'Please give the task a title.'; return; }
+        // People I cannot choose (not in my list) stay on the task.
+        var allowed = (ME.taskTargets || []).map(function(o) { return o.role; });
+        var newTo = hasTo ? et.to.filter(function(r) { return allowed.indexOf(r) < 0 || eto.indexOf(r) >= 0; }) : et.to.slice();
+        eto.forEach(function(r) { addOnce(newTo, r); });
+        if (!newTo.length) { em.textContent = 'Choose who the task is for.'; return; }
+        if (hasTo) ef.targets = eto;
+        if (eu !== undefined) ef.urgent = eu;
+        var sameTo = newTo.slice().sort().join() === et.to.slice().sort().join();
+        if (ef.title === et.title && ef.details === (et.details || '').trim() && sameTo && (eu === undefined || eu === !!et.urgent)) { em.textContent = 'Nothing was changed.'; return; }
+        editDraft[tid] = { title: ef.title, details: ef.details, to: newTo, urgent: eu };
+        saveInBackground({ kind: 't', id: tid, panel: 'tedit:' + tid, msgId: 'tmsg-' + tid,
+          apply: function (t) {
+            t.title = ef.title; t.details = ef.details; t.to = newTo; t.toLabels = newTo.map(label);
+            if (eu !== undefined) t.urgent = eu;
+            t.replies.push({ by: ME.role, byName: NAME, at: 'just now', edit: true, text: 'Edited the task.' });
+          },
+          call: function () { return swhApi('deskTaskEdit', { code: CODE, taskId: tid, fields: ef, name: NAME }); },
+          after: function () { delete editDraft[tid]; } });
+        return;
+      }
       if (act === 'task-assign') {
-        var ato = checked('ta-' + tid), anote = $('ta-note-' + tid).value.trim();
+        var ato = checked('ta-' + tid), anote = $('ta-note-' + tid).value.trim(), aopts = { urgent: boxVal('au-' + tid), email: boxVal('ae-' + tid) };
         if (!ato.length) { $('tmsg-' + tid).textContent = 'Tick who to assign the task to.'; return; }
         saveInBackground({ kind: 't', id: tid, panel: 'tassign:' + tid, field: 'ta-note-' + tid, value: anote, msgId: 'tmsg-' + tid,
           apply: function (t) {
             ato.forEach(function (r) { addOnce(t.to, r); });
             t.toLabels = t.to.map(label);
+            if (aopts.urgent !== undefined) t.urgent = aopts.urgent;
             t.replies.push({ by: ME.role, byName: NAME, at: 'just now', forward: true,
                              text: 'Assigned to ' + ato.map(shortLabel).join(', ') + (anote ? ': ' + anote : '.') });
           },
-          call: function () { return swhApi('deskTaskAssign', { code: CODE, taskId: tid, targets: ato, note: anote, name: NAME }); } });
+          call: function () { return swhApi('deskTaskAssign', { code: CODE, taskId: tid, targets: ato, note: anote, name: NAME, opts: aopts }); } });
         return;
       }
       if (act === 'task-forward') {
@@ -1714,8 +1992,10 @@
       }
       if (act === 'task-reply' || act === 'task-done' || act === 'task-reopen') {
         var text = $('r-' + tid).value.trim(), tm = $('tmsg-' + tid);
-        if (act === 'task-reply' && !text) { tm.textContent = 'Please write a reply.'; return; }
         var tact = act === 'task-done' ? 'done' : act === 'task-reopen' ? 'reopen' : '';
+        var ropts = { urgent: boxVal('ru-' + tid), email: boxVal('re-' + tid) };
+        var rt = tasks.filter(function(t) { return t.id === tid; })[0], urgCh = !tact && ropts.urgent !== undefined && ropts.urgent !== !!rt.urgent;
+        if (act === 'task-reply' && !text && !urgCh) { tm.textContent = 'Please write a reply.'; return; }
         saveInBackground({ kind: 't', id: tid, panel: 'reply:' + tid, field: 'r-' + tid, value: text, msgId: 'tmsg-' + tid,
           apply: function (t) {
             // Shared by the Supervisor and the UDA: marking done finishes only my part (as the server does).
@@ -1723,13 +2003,15 @@
             if (part) { t.doneParts = t.doneParts || {}; t.doneParts[ME.role] = { at: 'just now', name: NAME }; }
             var allDone = !part || sharedParts(t.to).every(function (r) { return t.doneParts[r]; });
             t.replies.push({ by: ME.role, byName: NAME, at: 'just now',
-                             text: text || (tact === 'done' ? (part ? 'Marked my part done.' : 'Marked done.') : 'Reopened.'),
+                             text: text || (tact === 'done' ? (part ? 'Marked my part done.' : 'Marked done.') : tact === 'reopen' ? 'Reopened.' : ropts.urgent ? 'Marked urgent.' : 'Urgent mark removed.'),
+                             urgent: urgCh && ropts.urgent,
                              done: tact === 'done' && allDone, part: part && !allDone, reopen: tact === 'reopen' });
             if (t.to.indexOf(ME.role) >= 0) { t.started = true; if (!t.seen[ME.role]) t.seen[ME.role] = { at: 'just now', name: NAME }; }
             if (tact === 'done' && allDone) t.status = 'Done';
-            if (tact === 'reopen') { t.status = 'Open'; t.doneParts = {}; }
+            if (urgCh) t.urgent = ropts.urgent;
+            if (tact === 'reopen') { t.status = 'Open'; t.doneParts = {}; t.ratings = {}; }
           },
-          call: function () { return swhApi('deskTaskReply', { code: CODE, taskId: tid, text: text, name: NAME, taskAction: tact }); } });
+          call: function () { return swhApi('deskTaskReply', { code: CODE, taskId: tid, text: text, name: NAME, taskAction: tact, opts: ropts }); } });
         return;
       }
       return;
@@ -1753,14 +2035,17 @@
     } else if (act === 'comment') {
       var cm = $('c-' + id).value.trim(), msg = $('msg-' + id);
       if (!cm) { msg.textContent = 'Please write a comment.'; return; }
+      var copts = { emailStudent: boxVal('ce-stu-' + id), emailStaff: boxVal('ce-staff-' + id), urgent: boxVal('ce-urg-' + id) };
       saveInBackground({ kind: 'r', id: id, panel: 'comment:' + id, field: 'c-' + id, value: cm, msgId: 'msg-' + id,
         apply: function (r) {
           r.desk = r.desk || {};
           r.desk.notices = (r.desk.notices || []).concat([{ type: 'comment', by: ME.role, byName: NAME, at: 'just now', text: cm, to: [], seen: {} }]);
           var cline = 'just now — ' + shortLabel(ME.role) + ' comment: ' + cm;   // shows at once, highlighted
           r.adminUpdate = r.adminUpdate ? r.adminUpdate + '\n' + cline : cline;
+          if (copts.urgent === true && !r.desk.urgent) r.desk.urgent = { by: ME.role, byName: NAME, at: 'just now' };
+          if (copts.urgent === false) delete r.desk.urgent;
         },
-        call: function () { return swhApi('deskComment', { code: CODE, requestId: id, comment: cm, name: NAME }); } });
+        call: function () { return swhApi('deskComment', { code: CODE, requestId: id, comment: cm, name: NAME, opts: copts }); } });
     } else if (act === 'assign') {
       var targets = checked('as-' + id), note = $('an-' + id).value.trim(), am = $('msg-' + id);
       // The Provost's Urgent tick: sent only when it changes. It can be changed without assigning anyone.
@@ -1793,12 +2078,13 @@
   $('q').addEventListener('input', render);
   // Tap a history entry to show / hide its clock time (on the page only; no request to the server).
   $('list').addEventListener('click', function(e) {
+    if (e.target.closest('.dcount')) return;            // the day count, handled above
     var h = e.target.closest('.note .h, .log > div, .replies > div, .partbox, .card.task > .top');
     if (h && h.querySelector('.ht')) h.classList.toggle('showtime');
   });
   $('refresh').addEventListener('click', function() { openPanel = null; load(true); });
   // 🔴 / 📌 in the header: list just those cards; tap again to go back.
-  ['btnUrgent', 'btnUrgentTask', 'btnMine'].forEach(function(id) {
+  ['btnUrgent', 'btnUrgentTask', 'btnMine', 'btnBell'].forEach(function(id) {
     $(id).addEventListener('click', function() {
       if (!ME) return;
       var f = $(id).getAttribute('data-f');
@@ -1822,9 +2108,10 @@
   });
   $('forget').addEventListener('click', function () {
     dropSnap(); FROM_SNAP = false;
+    flushRead();
     CODE = ''; ls('swhDeskLogin', ''); openPanel = null; filter = ''; signIn();
   });
-  document.addEventListener('visibilitychange', function() { if (!document.hidden) load(); });
+  document.addEventListener('visibilitychange', function() { if (document.hidden) flushRead(); else load(); });
   setInterval(load, 120000);
   showSnap();
   load();
